@@ -1,0 +1,455 @@
+package app.btplus.car;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Takes covers and songs from the Grim app on the iPhone, over the hotspot or Wi-Fi that both are
+ * on. Off until the person turns it on, and closed to phones that never entered the code.
+ *
+ * <pre>
+ * GET  /hello                      who this is; the only answer without a token, next to:
+ * POST /pair?code=123456           {"token": "..."}
+ * GET  /songs                      [{"name": "a.mp3", "size": 123}, ...] what was sent before
+ * PUT  /songs?name=a.mp3           a song, as it is on the phone
+ * PUT  /cover?title=...&artist=... the cover of a song that the phone plays over Bluetooth
+ * </pre>
+ * Every other request has the header "Authorization: Bearer token".
+ */
+final class CarServer {
+    static final int PORT = 8787;
+    private static final String SERVICE = "_btplus._tcp";
+    private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
+    private static final long LARGEST_COVER = 4 << 20, LARGEST_SONG = 1L << 30, KEEP_FREE = 100L << 20;
+    private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
+
+    private static CarServer instance;
+
+    static CarServer get(Context c) {
+        if (instance == null) instance = new CarServer(c.getApplicationContext());
+        return instance;
+    }
+
+    private final Context context;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    private volatile ServerSocket socket;
+    private volatile String problem;
+    private String address;
+    private NsdManager.RegistrationListener registration;
+    private String code = newCode();
+    private int wrong;
+    private volatile int received;
+
+    private CarServer(Context c) { context = c; }
+
+    private SharedPreferences prefs() { return context.getSharedPreferences("car", Context.MODE_PRIVATE); }
+
+    // ---- For Setup -----------------------------------------------------------------------
+
+    boolean on() { return prefs().getBoolean("on", false); }
+
+    void setOn(boolean on) {
+        prefs().edit().putBoolean("on", on).apply();
+        begin();
+    }
+
+    synchronized String code() { return code; }
+    int phones() { return tokens().size(); }
+    int received() { return received; }
+    String problem() { return problem; }
+    /** This unit's address on the network, or null when it is on none. */
+    String address() { return address; }
+
+    void forgetPhones() { prefs().edit().remove("tokens").apply(); }
+
+    // ---- Start and stop ------------------------------------------------------------------
+
+    /** Opens or closes, as Setup says. */
+    void begin() {
+        if (!on()) {
+            close();
+            return;
+        }
+        if (socket != null) return;
+        try {
+            final ServerSocket s = new ServerSocket(PORT);
+            socket = s;
+            problem = null;
+            UsbLog.add("phone link on");
+            new Thread("phone-link") {
+                @Override
+                public void run() { listen(s); }
+            }.start();
+        } catch (IOException taken) {
+            problem = taken.getMessage();
+            UsbLog.add("phone link failed: " + taken.getClass().getSimpleName());
+        }
+        main.removeCallbacks(check);
+        check.run();
+    }
+
+    private void close() {
+        main.removeCallbacks(check);
+        withdraw();
+        address = null;
+        ServerSocket s = socket;
+        socket = null;
+        if (s == null) return;
+        try {
+            s.close();
+        } catch (IOException ignored) {
+            // It is closed either way.
+        }
+        UsbLog.add("phone link off");
+    }
+
+    /** The unit joins the hotspot at any time, and each time it can get another address. */
+    private final Runnable check = new Runnable() {
+        @Override
+        public void run() {
+            if (socket == null) {
+                if (on()) begin();
+                return;
+            }
+            String now = findAddress();
+            if (now == null ? address != null : !now.equals(address)) {
+                address = now;
+                withdraw();
+                if (now != null) announce(now);
+            }
+            main.postDelayed(this, CHECK_MS);
+        }
+    };
+
+    private static String findAddress() {
+        String other = null;
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                    if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    if (n.getName().startsWith("wlan")) return a.getHostAddress();
+                    other = a.getHostAddress();
+                }
+            }
+        } catch (Exception offline) {
+            return null;
+        }
+        return other;
+    }
+
+    /** Tells the network, so that the phone finds this unit by itself. */
+    private void announce(String at) {
+        try {
+            NsdServiceInfo i = new NsdServiceInfo();
+            i.setServiceName("Bluetooth+");
+            i.setServiceType(SERVICE);
+            i.setPort(PORT);
+            i.setAttribute("host", at);
+            i.setAttribute("port", "" + PORT);
+            NsdManager.RegistrationListener l = new NsdManager.RegistrationListener() {
+                @Override
+                public void onRegistrationFailed(NsdServiceInfo i, int why) { UsbLog.add("phone link not announced: " + why); }
+                @Override
+                public void onUnregistrationFailed(NsdServiceInfo i, int why) {}
+                @Override
+                public void onServiceRegistered(NsdServiceInfo i) { UsbLog.add("phone link announced"); }
+                @Override
+                public void onServiceUnregistered(NsdServiceInfo i) {}
+            };
+            ((NsdManager) context.getSystemService(Context.NSD_SERVICE)).registerService(i, NsdManager.PROTOCOL_DNS_SD, l);
+            registration = l;
+        } catch (RuntimeException noDiscovery) {
+            // The phone also looks by itself, or the person types the address.
+            UsbLog.add("phone link not announced: " + noDiscovery.getClass().getSimpleName());
+        }
+    }
+
+    private void withdraw() {
+        if (registration == null) return;
+        try {
+            ((NsdManager) context.getSystemService(Context.NSD_SERVICE)).unregisterService(registration);
+        } catch (RuntimeException gone) {
+            // It never got through.
+        }
+        registration = null;
+    }
+
+    // ---- Pairing -------------------------------------------------------------------------
+
+    private static String newCode() { return String.format(Locale.US, "%06d", new SecureRandom().nextInt(1000000)); }
+
+    private Set<String> tokens() { return new HashSet<String>(prefs().getStringSet("tokens", new HashSet<String>())); }
+
+    /** A token for the right code, or null. A code works once, and not after a few wrong tries. */
+    private synchronized String pair(String given) {
+        if (!code.equals(given)) {
+            if (++wrong >= WRONG_CODES) {
+                code = newCode();
+                wrong = 0;
+            }
+            return null;
+        }
+        code = newCode();
+        wrong = 0;
+        byte[] b = new byte[24];
+        new SecureRandom().nextBytes(b);
+        StringBuilder token = new StringBuilder();
+        for (byte x : b) token.append(String.format(Locale.US, "%02x", x));
+        Set<String> all = tokens();
+        if (all.size() >= MOST_PHONES) all.clear();
+        all.add(token.toString());
+        prefs().edit().putStringSet("tokens", all).apply();
+        UsbLog.add("phone link: a phone was paired");
+        return token.toString();
+    }
+
+    // ---- Requests ------------------------------------------------------------------------
+
+    private void listen(ServerSocket s) {
+        while (socket == s) {
+            try {
+                final Socket phone = s.accept();
+                workers.execute(new Runnable() {
+                    @Override
+                    public void run() { serve(phone); }
+                });
+            } catch (IOException closed) {
+                if (s.isClosed()) return;
+            }
+        }
+    }
+
+    /** An answer that isn't "200 OK". */
+    private static final class Refused extends IOException {
+        final int status;
+
+        Refused(int status, String why) {
+            super(why);
+            this.status = status;
+        }
+    }
+
+    private void serve(Socket phone) {
+        try {
+            phone.setSoTimeout(TIMEOUT_MS);
+            InputStream in = new BufferedInputStream(phone.getInputStream(), 65536);
+            int status = 200;
+            String answer;
+            try {
+                answer = answer(in, phone);
+            } catch (Refused r) {
+                status = r.status;
+                // Unread data would cut the connection before the phone sees the answer.
+                phone.setSoTimeout(500);
+                try {
+                    byte[] rest = new byte[65536];
+                    for (int i = 0; i < 1024 && in.read(rest) >= 0; i++) { /* thrown away */ }
+                } catch (IOException noMore) {
+                    // Then the answer can go.
+                }
+                answer = new JSONObject().put("error", r.getMessage()).toString();
+            }
+            write(phone, status, answer);
+        } catch (Exception broken) {
+            UsbLog.add("phone link: " + broken.getClass().getSimpleName());
+        } finally {
+            try {
+                phone.close();
+            } catch (IOException ignored) {
+                // Nothing more to send.
+            }
+        }
+    }
+
+    private static void write(Socket phone, int status, String answer) throws IOException {
+        byte[] b = answer.getBytes("UTF-8");
+        String head = "HTTP/1.1 " + status + (status == 200 ? " OK" : " Refused") + "\r\nContent-Type: application/json\r\nContent-Length: "
+                + b.length + "\r\nConnection: close\r\n\r\n";
+        phone.getOutputStream().write(head.getBytes("US-ASCII"));
+        phone.getOutputStream().write(b);
+        phone.getOutputStream().flush();
+        phone.shutdownOutput();
+    }
+
+    private String answer(InputStream in, Socket phone) throws Exception {
+        String[] first = line(in).split(" ");
+        if (first.length < 3) throw new Refused(400, "not a request");
+        Map<String, String> heads = new HashMap<String, String>();
+        for (int i = 0; ; i++) {
+            String l = line(in);
+            if (l.isEmpty()) break;
+            if (i > 60) throw new Refused(400, "too many headers");
+            int colon = l.indexOf(':');
+            if (colon > 0) heads.put(l.substring(0, colon).trim().toLowerCase(Locale.US), l.substring(colon + 1).trim());
+        }
+        int mark = first[1].indexOf('?');
+        String what = first[0] + " " + (mark < 0 ? first[1] : first[1].substring(0, mark));
+        Map<String, String> asked = new HashMap<String, String>();
+        if (mark >= 0) {
+            for (String p : first[1].substring(mark + 1).split("&")) {
+                int is = p.indexOf('=');
+                if (is > 0) asked.put(p.substring(0, is), URLDecoder.decode(p.substring(is + 1), "UTF-8"));
+            }
+        }
+        long length = -1;
+        try {
+            if (heads.containsKey("content-length")) length = Long.parseLong(heads.get("content-length"));
+        } catch (NumberFormatException wrongLength) {
+            throw new Refused(400, "wrong length");
+        }
+
+        if (what.equals("GET /hello")) {
+            return new JSONObject().put("app", "Bluetooth+").put("link", 1).toString();
+        }
+        if (what.equals("POST /pair")) {
+            String token = pair(asked.get("code"));
+            if (token == null) throw new Refused(403, "wrong code");
+            return new JSONObject().put("token", token).toString();
+        }
+        String who = heads.get("authorization");
+        if (who == null || !who.startsWith("Bearer ") || !tokens().contains(who.substring(7))) throw new Refused(401, "not paired");
+        if (what.equals("GET /songs")) return songs();
+        if (!what.startsWith("PUT ")) throw new Refused(404, "unknown");
+        if (length <= 0) throw new Refused(411, "no length");
+        if ("100-continue".equalsIgnoreCase(heads.get("expect"))) {
+            phone.getOutputStream().write("HTTP/1.1 100 Continue\r\n\r\n".getBytes("US-ASCII"));
+        }
+        if (what.equals("PUT /cover")) {
+            if (length > LARGEST_COVER) throw new Refused(413, "too big");
+            String title = asked.get("title");
+            if (title == null || title.isEmpty()) throw new Refused(400, "no title");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            if (!Covers.keep(context, title, asked.get("artist"), out.toByteArray())) throw new Refused(415, "not a picture");
+            main.post(new Runnable() {
+                @Override
+                public void run() { SongLibrary.get(context).coversChanged(); }
+            });
+            return "{}";
+        }
+        if (what.equals("PUT /songs")) {
+            save(in, asked.get("name"), length);
+            return "{}";
+        }
+        throw new Refused(404, "unknown");
+    }
+
+    /** One line of the request's head. */
+    private static String line(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        for (int c; (c = in.read()) != '\n'; ) {
+            if (c < 0) throw new IOException("ended early");
+            if (b.size() > 8192) throw new Refused(431, "too long");
+            if (c != '\r') b.write(c);
+        }
+        return b.toString("UTF-8");
+    }
+
+    private static void copy(InputStream in, java.io.OutputStream out, long length) throws IOException {
+        byte[] b = new byte[65536];
+        while (length > 0) {
+            int n = in.read(b, 0, (int) Math.min(b.length, length));
+            if (n < 0) throw new IOException("ended early");
+            out.write(b, 0, n);
+            length -= n;
+        }
+    }
+
+    // ---- Songs ---------------------------------------------------------------------------
+
+    /** Where songs from the phone are: on each drive, in the one folder that Android lets this app write to. */
+    static File[] folders(Context c) {
+        File[] own = c.getExternalFilesDirs(null);
+        java.util.List<File> l = new java.util.ArrayList<File>();
+        for (File f : own) if (f != null) l.add(new File(f, "From iPhone"));
+        return l.toArray(new File[0]);
+    }
+
+    private String songs() throws Exception {
+        JSONArray all = new JSONArray();
+        for (File dir : folders(context)) {
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File f : files) if (SongLibrary.isSong(f)) all.put(new JSONObject().put("name", f.getName()).put("size", f.length()));
+        }
+        return all.toString();
+    }
+
+    /** The name without anything that leads to another folder or that a USB stick can't store. */
+    static String safeName(String name) throws IOException {
+        if (name == null) throw new Refused(400, "no name");
+        String n = name.replace('\\', '/');
+        n = n.substring(n.lastIndexOf('/') + 1).replaceAll("[\\x00-\\x1f:*?\"<>|]", "_").trim();
+        if (n.length() > 120) n = n.substring(0, 110).trim() + n.substring(n.lastIndexOf('.') < 0 ? n.length() : Math.max(110, n.lastIndexOf('.')));
+        if (!SongLibrary.isSong(new File(n))) throw new Refused(415, "not a song");
+        return n;
+    }
+
+    private void save(InputStream in, String name, long length) throws IOException {
+        String safe = safeName(name);
+        if (length > LARGEST_SONG) throw new Refused(413, "too big");
+        File dir = null;
+        // The USB stick comes last in the list and goes first here, because it has the most room.
+        File[] all = folders(context);
+        for (int i = all.length - 1; i >= 0 && dir == null; i--) {
+            all[i].mkdirs();
+            if (all[i].isDirectory() && all[i].canWrite() && all[i].getUsableSpace() > length + KEEP_FREE) dir = all[i];
+        }
+        if (dir == null) throw new Refused(507, "no room");
+        File part = File.createTempFile("sending", ".part", dir);
+        try {
+            FileOutputStream out = new FileOutputStream(part);
+            try {
+                copy(in, out, length);
+                out.getFD().sync();
+            } finally {
+                out.close();
+            }
+            File f = new File(dir, safe);
+            f.delete();
+            if (!part.renameTo(f)) throw new IOException("can't name it");
+        } finally {
+            part.delete();
+        }
+        received++;
+        UsbLog.add("phone link: a song came, " + (length >> 10) + " KB");
+        main.removeCallbacks(readSongs);
+        main.postDelayed(readSongs, READ_AFTER_MS);
+    }
+
+    private final Runnable readSongs = new Runnable() {
+        @Override
+        public void run() { SongLibrary.get(context).received(); }
+    };
+}

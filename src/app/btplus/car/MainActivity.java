@@ -77,6 +77,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private static boolean checkedThisRun;
     private boolean downloading;
     private String updateNoteText = "";
+    private TextView linkNote, linkSwitch, linkForget;
     private TextView appVersion, updateButton, updateNote;
 
     private final Runnable tick = new Runnable() {
@@ -90,6 +91,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             if (page == APPS) apps.tick();
             showNight();
             idle.tick();
+            if (page == SETUP && linkNote != null) showLink();
             showBars();
             clock.postDelayed(this, 1000);
         }
@@ -105,6 +107,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         library = SongLibrary.get(this);
         player = SongPlayer.get(this);
         Widget.follow(this);
+        CarServer.get(this).begin();
         if (state != null) page = state.getInt("page", MUSIC);
         else if (asHome(getIntent())) page = HOME;
         build();
@@ -785,6 +788,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         homeRow.addView(homeSwitch, look.at(WRAP, look.px(64), 0, 12, 0));
         page.addView(homeRow, look.wide(20));
 
+        addPhoneLink(page);
         addIdleVideo(page);
 
         LinearLayout covers = look.row();
@@ -889,6 +893,50 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(checkReplies, look.wide(12));
         checkAccess();
         return look.scroll(page);
+    }
+
+    /** Covers and songs from the Grim app on the iPhone. */
+    private void addPhoneLink(LinearLayout page) {
+        LinearLayout row = look.row();
+        LinearLayout words = look.column();
+        words.addView(look.text(Words.of("Grim on your iPhone"), 26, Look.TEXT, true), look.wide(0));
+        linkNote = look.text("", 20, Look.SOFT, false);
+        words.addView(linkNote, look.wide(2));
+        row.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
+        final CarServer link = CarServer.get(this);
+        linkForget = action(Words.of("Forget phones"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                link.forgetPhones();
+                showLink();
+            }
+        });
+        row.addView(linkForget, look.at(WRAP, look.px(64), 0, 16, 0));
+        linkSwitch = action("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                link.setOn(!link.on());
+                showLink();
+            }
+        });
+        row.addView(linkSwitch, look.at(WRAP, look.px(64), 0, 12, 0));
+        page.addView(row, look.wide(20));
+        showLink();
+    }
+
+    private void showLink() {
+        CarServer link = CarServer.get(this);
+        boolean on = link.on();
+        linkSwitch.setText(Words.of(on ? "Turn off" : "Turn on"));
+        linkSwitch.setContentDescription(Words.of(on ? "Turn off the phone link" : "Turn on the phone link"));
+        linkForget.setVisibility(link.phones() > 0 ? View.VISIBLE : View.GONE);
+        String code = link.code();
+        linkNote.setText(!on ? Words.of("Off. Gets covers and songs from Grim, over your phone's hotspot or the same Wi-Fi.")
+                : link.problem() != null ? Words.of("Can't start: ") + link.problem()
+                : link.address() == null ? Words.of("On. Now connect this unit to your phone's hotspot.")
+                : Words.of("Code for Grim: ") + code.substring(0, 3) + " " + code.substring(3) + "\n" + Words.of("Address: ") + link.address()
+                + (link.phones() > 0 ? "\n" + Words.of("Paired phones: ") + link.phones() : "")
+                + (link.received() > 0 ? "    " + Words.of("Songs received: ") + link.received() : ""));
     }
 
     private void addIdleVideo(LinearLayout page) {

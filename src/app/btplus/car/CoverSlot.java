@@ -21,7 +21,7 @@ final class CoverSlot {
     void show(String title, String artist, SongLibrary.Song file) {
         String name = title == null ? "" : title + "\n" + artist + (file == null ? "" : "\n" + file.file);
         // The folder counts too: a cover may turn up once its songs are read.
-        final String now = name + "\n" + SongLibrary.get(context).version();
+        final String now = name + "\n" + SongLibrary.get(context).version() + "\n" + Covers.kept();
         if (now.equals(wanted)) return;
         wanted = now;
         if (!name.equals(song)) art.setSong(title == null ? null : title + artist, accent);

@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.10, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.11, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.10.apk](releases/bluetooth-plus-0.10.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.11.apk](releases/bluetooth-plus-0.11.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -25,6 +25,15 @@ that plays over Bluetooth gets the cover of the file with the same title and art
 
 **Setup > Online covers** is off at first. When it is on and the files have no cover, song and
 artist names go to Apple's music search.
+
+## Songs and covers from an iPhone
+
+The Grim app can send songs, and the cover of the song it plays, over the iPhone's hotspot or a shared Wi-Fi network. The sound stays on Bluetooth.
+
+1. Turn on **Setup > Grim on your iPhone** and connect the unit to the hotspot.
+2. Open **Car** in Grim's menu and enter the code from Setup.
+
+It is off by default, and only phones that entered the code can send anything. Received songs are in the app's own folder, on the USB stick if there is one, so Android deletes them when the app is uninstalled.
 
 ## A stick that is ready to play
 

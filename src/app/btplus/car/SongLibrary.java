@@ -134,12 +134,31 @@ final class SongLibrary {
             File music = Stick.child(stick, Stick.MUSIC);
             now = music == null ? stick : music;
         }
+        if (now == null) {
+            // Songs from the phone are enough to start with.
+            for (File f : CarServer.folders(context)) if (now == null && hasSongs(f)) now = f;
+        }
         if (now == null || now.equals(folder)) return;
         folder = now;
         found = false;
         songs = new ArrayList<Song>();
         playlists = new ArrayList<Playlist>();
     }
+
+    private static boolean hasSongs(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) if (isSong(f)) return true;
+        return false;
+    }
+
+    /** New songs came from the phone. */
+    void received() {
+        if (folder == null) settle();
+        read();
+    }
+
+    /** A cover came from the phone. */
+    void coversChanged() { changed(); }
 
     /** Reads the folder, unless that was done or is going on. */
     void load() {
@@ -160,6 +179,9 @@ final class SongLibrary {
                 List<Song> all = new ArrayList<Song>();
                 boolean there = from.isDirectory() && from.listFiles() != null;
                 if (there) collect(from, 0, all, lists, id);
+                // They are in "Android", which collect() passes over, so no song counts twice.
+                for (File f : CarServer.folders(context)) if (!f.equals(from)) collect(f, 0, all, lists, id);
+                there |= !all.isEmpty();
                 sort(all);
                 List<Playlist> made = readLists(lists, all);
                 publish(id, all, made, there, all.isEmpty());

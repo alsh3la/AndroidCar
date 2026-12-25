@@ -105,8 +105,7 @@ final class Covers {
             return;
         }
         if (file == null || ready == NONE) {
-            if (goOnline) fromWeb(c, title, artist, size, l);
-            else l.onCover(null);
+            withoutFile(c, title, artist, size, goOnline, l);
             return;
         }
         files.post(new Runnable() {
@@ -125,9 +124,75 @@ final class Covers {
                     @Override
                     public void run() {
                         if (!l.wanted()) return;
-                        if (cover == null && goOnline) fromWeb(c, title, artist, size, l);
+                        if (cover == null) withoutFile(c, title, artist, size, goOnline, l);
                         else l.onCover(cover);
                     }
+                });
+            }
+        });
+    }
+
+    // ---- From the phone ------------------------------------------------------------------
+
+    private static volatile int kept;
+
+    /** Changes whenever the phone sent a cover. */
+    static int kept() { return kept; }
+
+    private static File keptFile(Context c, String title, String artist) {
+        return new File(new File(c.getFilesDir(), "sent-covers"), id(title, artist));
+    }
+
+    private static String id(String title, String artist) {
+        return Integer.toHexString(SongLibrary.plain(title).hashCode()) + Integer.toHexString(SongLibrary.plain(artist).hashCode());
+    }
+
+    /** Keeps a cover that the phone sent for one of its songs. False when it isn't a picture. */
+    static synchronized boolean keep(Context c, String title, String artist, byte[] data) throws IOException {
+        if (decode(data, 64) == null) return false;
+        File f = keptFile(c, title, artist), dir = f.getParentFile();
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null && old.length >= MOST_SAVED) for (File o : old) o.delete();
+        store(data, f);
+        kept++;
+        return true;
+    }
+
+    private static void store(byte[] data, File f) throws IOException {
+        File part = new File(f.getParentFile(), "part");
+        FileOutputStream out = new FileOutputStream(part);
+        try {
+            out.write(data);
+        } finally {
+            out.close();
+        }
+        part.renameTo(f);
+    }
+
+    /** The cover that the phone sent, or else one from the web if that is on. */
+    private static void withoutFile(final Context c, final String title, final String artist, final int size,
+                                    final boolean goOnline, final Listener l) {
+        final File sent = title == null ? null : keptFile(c, title, artist);
+        if (sent == null || !sent.isFile()) {
+            if (goOnline) fromWeb(c, title, artist, size, l);
+            else l.onCover(null);
+            return;
+        }
+        files.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!l.wanted()) return;
+                Bitmap b = null;
+                try {
+                    b = decode(read(new FileInputStream(sent)), size);
+                } catch (Throwable unreadable) {
+                    // The record is shown instead.
+                }
+                final Bitmap cover = b;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() { if (l.wanted()) l.onCover(cover); }
                 });
             }
         });
@@ -213,8 +278,7 @@ final class Covers {
     /** The picture's bytes, kept on the unit after the first time. Empty when Apple has none. */
     private static byte[] saved(Context c, String title, String artist) throws Exception {
         File dir = new File(c.getCacheDir(), "covers");
-        File f = new File(dir, Integer.toHexString(SongLibrary.plain(title).hashCode())
-                + Integer.toHexString(SongLibrary.plain(artist).hashCode()));
+        File f = new File(dir, id(title, artist));
         long age = System.currentTimeMillis() - f.lastModified();
         if (f.isFile() && (f.length() > 0 || age >= 0 && age < NONE_MS)) return read(new FileInputStream(f));
         byte[] data = new byte[0];
@@ -224,14 +288,7 @@ final class Covers {
         dir.mkdirs();
         File[] old = dir.listFiles();
         if (old != null && old.length >= MOST_SAVED) for (File o : old) o.delete();
-        File part = new File(dir, "part");
-        FileOutputStream out = new FileOutputStream(part);
-        try {
-            out.write(data);
-        } finally {
-            out.close();
-        }
-        part.renameTo(f);
+        store(data, f);
         UsbLog.add("online cover: " + (data.length > 0 ? "found" : "none"));
         return data;
     }

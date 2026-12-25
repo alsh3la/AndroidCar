@@ -285,6 +285,17 @@ final class Words {
                 "found a cover.", "تم العثور على غلاف.",
                 "no internet connection.", "لا يوجد اتصال بالإنترنت.",
                 "no safe connection. Check the unit's date and time.", "لا يوجد اتصال آمن. تحقق من تاريخ الجهاز ووقته.",
+                "Grim on your iPhone", "Grim على الآيفون",
+                "Forget phones", "نسيان الهواتف",
+                "Turn off the phone link", "إيقاف ربط الهاتف",
+                "Turn on the phone link", "تشغيل ربط الهاتف",
+                "Off. Gets covers and songs from Grim, over your phone's hotspot or the same Wi-Fi.", "متوقف. يستقبل الأغلفة والأغاني من Grim عبر نقطة اتصال هاتفك أو شبكة Wi-Fi نفسها.",
+                "Can't start: ", "تعذر البدء: ",
+                "On. Now connect this unit to your phone's hotspot.", "يعمل. وصّل الجهاز الآن بنقطة اتصال هاتفك.",
+                "Code for Grim: ", "رمز Grim: ",
+                "Address: ", "العنوان: ",
+                "Paired phones: ", "الهواتف المقترنة: ",
+                "Songs received: ", "الأغاني المستلمة: ",
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

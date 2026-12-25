@@ -1,4 +1,4 @@
-10
-0.10
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.10.apk
-Bluetooth pause and skip, songs show sooner after connecting, idle videos switch and have options, online covers try again and say what is wrong.
+11
+0.11
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.11.apk
+Gets songs and covers from the Grim app on your iPhone, over the hotspot. Turn it on in Setup.
