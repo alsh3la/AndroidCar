@@ -1,4 +1,4 @@
-15
-0.15
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.15.apk
-New look, floating music controls over maps, your speed, automatic start, and no black flash between idle videos.
+16
+0.16
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.16.apk
+Song names and covers are saved, so they are ready right after a start.

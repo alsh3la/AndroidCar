@@ -43,6 +43,13 @@ final class SongLibrary {
             return words;
         }
 
+        void name(String title, String artist, String album) {
+            this.title = title;
+            this.artist = artist;
+            this.album = album;
+            words = null;
+        }
+
         Song(File file) {
             this.file = file;
             String name = file.getName();
@@ -100,6 +107,7 @@ final class SongLibrary {
         c.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent i) {
+                SongCache.drivesChanged();
                 settle();
                 read();
             }
@@ -182,18 +190,28 @@ final class SongLibrary {
                 // They are in "Android", which collect() passes over, so no song counts twice.
                 for (File f : CarServer.folders(context)) if (!f.equals(from)) collect(f, 0, all, lists, id);
                 there |= !all.isEmpty();
+                // Only songs that are new or changed since the last time are opened.
+                SongCache.Names names = new SongCache.Names(context, from);
+                List<Song> unknown = new ArrayList<Song>();
+                for (Song s : all) if (!names.fill(s)) unknown.add(s);
                 sort(all);
                 List<Playlist> made = readLists(lists, all);
-                publish(id, all, made, there, all.isEmpty());
+                publish(id, all, made, there, unknown.isEmpty());
                 // Names come first, because reading the tags of a big folder takes a while.
-                for (Song s : all) {
+                for (Song s : unknown) {
                     if (id != scan) return;
-                    readTags(s);
+                    if (readTags(s)) names.add(s);
                 }
                 List<Song> sorted = new ArrayList<Song>(all);
                 sort(sorted);
-                if (!all.isEmpty()) publish(id, sorted, made, true, true);
-                UsbLog.add("songs folder: " + (there ? all.size() + " songs, " + made.size() + " playlists" : "not found"));
+                if (!unknown.isEmpty()) publish(id, sorted, made, true, true);
+                UsbLog.add("songs folder: " + (there ? all.size() + " songs, " + made.size() + " playlists, " + unknown.size() + " read" : "not found"));
+                if (all.isEmpty() || id != scan) return;
+                names.done();
+                Covers.saveAll(context, SongCache.missing(context, all), new Covers.Wish() {
+                    @Override
+                    public boolean holds() { return id == scan; }
+                });
             }
         });
     }
@@ -347,7 +365,8 @@ final class SongLibrary {
         return !n.startsWith(".") && TYPES.contains(n.substring(n.lastIndexOf('.') + 1).toLowerCase(Locale.US));
     }
 
-    private static void readTags(Song s) {
+    /** False when the file can't be read, which may only be so now. */
+    private static boolean readTags(Song s) {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(s.file.getPath());
@@ -357,8 +376,10 @@ final class SongLibrary {
             if (artist != null) s.artist = artist;
             s.album = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
             s.words = null;
+            return true;
         } catch (RuntimeException unreadable) {
             // The file name stands in.
+            return false;
         } finally {
             Covers.close(r);
         }

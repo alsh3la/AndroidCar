@@ -934,6 +934,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(app, look.wide(0));
         updateNote = look.text("", 20, look.accent, false);
         page.addView(updateNote, look.wide(8));
+        TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
+        covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
         return parts.view();
     }
 

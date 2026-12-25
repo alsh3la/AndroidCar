@@ -349,7 +349,11 @@ final class Words {
                 "Show the music controls", "إظهار أزرار الموسيقى",
                 "Make smaller", "تصغير",
                 "Open Bluetooth+", "فتح Bluetooth+",
-                "Getting your music ready", "جارٍ تجهيز الموسيقى"
+                "Getting your music ready", "جارٍ تجهيز الموسيقى",
+                "Saved covers", "الأغلفة المحفوظة",
+                "Song names and covers are kept, so that they don't have to be read at every start.", "تُحفظ أسماء الأغاني وأغلفتها حتى لا تُقرأ من جديد عند كل تشغيل.",
+                "on the USB stick", "على ذاكرة USB",
+                "on this unit", "على هذا الجهاز"
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

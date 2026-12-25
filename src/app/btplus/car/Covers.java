@@ -23,6 +23,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -34,7 +35,7 @@ final class Covers {
     private static final Set<String> BESIDE = new HashSet<String>(Arrays.asList(
             "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png",
             "front.jpg", "front.png", "album.jpg", "albumart.jpg", "albumartsmall.jpg"));
-    private static final int LARGEST = 12 << 20, TIMEOUT_MS = 10000, MOST_SAVED = 500;
+    private static final int LARGEST = 12 << 20, TIMEOUT_MS = 10000, MOST_SAVED = 500, SAVE_PAUSE_MS = 120;
     /** How long "Apple has none" holds, and how long to wait after a failure such as no internet. */
     private static final long NONE_MS = 24 * 3600000L, RETRY_MS = 20000;
     /** Apple's search covers one country at a time. The Arabic stores know songs that the first lacks. */
@@ -114,7 +115,7 @@ final class Covers {
                 if (!l.wanted()) return;
                 Bitmap b = null;
                 try {
-                    b = fromFile(file, size);
+                    b = fromFile(c, file, size);
                 } catch (Throwable unreadable) {
                     // A broken or huge picture: the record is shown instead.
                 }
@@ -211,27 +212,75 @@ final class Covers {
         });
     }
 
-    private static Bitmap fromFile(File song, int size) throws IOException {
-        MediaMetadataRetriever r = new MediaMetadataRetriever();
-        byte[] inside = null;
-        try {
-            r.setDataSource(song.getPath());
-            inside = r.getEmbeddedPicture();
-        } catch (RuntimeException noTags) {
-            // There may still be a picture beside it.
-        } finally {
-            close(r);
+    /** Something that goes on as long as this holds. */
+    interface Wish {
+        boolean holds();
+    }
+
+    /** Saves the small covers of these songs little by little, behind any cover that a page waits for. */
+    static void saveAll(final Context c, final List<SongLibrary.Song> songs, final Wish wish) {
+        if (songs.isEmpty()) return;
+        files.postDelayed(new Runnable() {
+            private int at;
+
+            @Override
+            public void run() {
+                if (!wish.holds()) return;
+                try {
+                    fromFile(c, songs.get(at).file, SongCache.SMALL);
+                } catch (Throwable unreadable) {
+                    // It shows the record.
+                }
+                if (++at < songs.size()) files.postDelayed(this, SAVE_PAUSE_MS);
+                else UsbLog.add("covers saved: " + songs.size());
+            }
+        }, SAVE_PAUSE_MS);
+    }
+
+    private static Bitmap fromFile(Context c, File song, int size) throws IOException {
+        byte[] saved = SongCache.cover(c, song, size);
+        if (saved == null) {
+            byte[] inside = inside(song);
+            Bitmap b = inside == null || inside.length == 0 ? null : decode(inside, room(size));
+            // A song that can't be opened now isn't noted as one without a cover.
+            byte[] made = inside == null ? null : SongCache.keep(c, song, size, b);
+            if (made != null) return decode(made, size);
+            if (b != null) return b;
+        } else if (saved.length > 0) {
+            Bitmap b = decode(saved, size);
+            if (b != null) return b;
         }
-        Bitmap b = inside == null ? null : decode(inside, size);
-        if (b != null) return b;
         File[] near = song.getParentFile().listFiles();
         if (near == null) return null;
         for (File f : near) {
             if (!BESIDE.contains(f.getName().toLowerCase(Locale.US)) || f.length() > LARGEST) continue;
-            b = decode(read(new FileInputStream(f)), size);
+            byte[] beside = SongCache.cover(c, f, size);
+            Bitmap b = beside == null || beside.length == 0 ? null : decode(beside, size);
+            if (b == null) {
+                b = decode(read(new FileInputStream(f)), room(size));
+                byte[] made = b == null ? null : SongCache.keep(c, f, size, b);
+                if (made != null) b = decode(made, size);
+            }
             if (b != null) return b;
         }
         return null;
+    }
+
+    /** What is saved must be good enough for every page of its kind. */
+    private static int room(int size) { return size <= SongCache.SMALL ? SongCache.SMALL : Math.max(size, SongCache.LARGE); }
+
+    /** The picture in a song, an empty array when it has none, or null when the song can't be read. */
+    private static byte[] inside(File song) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(song.getPath());
+            byte[] b = r.getEmbeddedPicture();
+            return b == null ? new byte[0] : b;
+        } catch (RuntimeException unreadable) {
+            return null;
+        } finally {
+            close(r);
+        }
     }
 
     static void close(MediaMetadataRetriever r) {
@@ -334,7 +383,7 @@ final class Covers {
         }
     }
 
-    private static byte[] read(InputStream in) throws IOException {
+    static byte[] read(InputStream in) throws IOException {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] b = new byte[16384];

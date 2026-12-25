@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.15, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.16, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.15.apk](releases/bluetooth-plus-0.15.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.16.apk](releases/bluetooth-plus-0.16.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -25,6 +25,8 @@ that plays over Bluetooth gets the cover of the file with the same title and art
 
 **Setup > Online covers** is off at first. When it is on and the files have no cover, song and
 artist names go to Apple's music search.
+
+The names and covers of songs are saved the first time, on the drive that holds the songs (`Android/data/app.btplus.car/files/saved`), so a start doesn't open every song again. A song that changed is read again by itself. Deleting that folder is safe.
 
 ## Songs and covers from an iPhone
 
