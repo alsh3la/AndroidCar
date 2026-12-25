@@ -1,4 +1,4 @@
-28
-0.28
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.28.apk
-A cleaner look: five pages with icons, Setup as a round button, a Drive button on Home, more room on Songs and Map, a clearer wallpaper and gentle motion.
+29
+0.29
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.29.apk
+The Drive button on Home has no line around it any more.

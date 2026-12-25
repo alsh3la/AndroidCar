@@ -262,18 +262,15 @@ final class HomePage {
         }
     }
 
-    /** Only an edge in the accent color, so that play stays the strongest button on the page. */
+    /** Looks like the people beside it, so that play stays the strongest button on the page. */
     private View driveButton() {
         LinearLayout b = look.row();
         b.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable edge = new android.graphics.drawable.GradientDrawable();
-        edge.setCornerRadius(look.px(32));
-        edge.setStroke(Math.max(1, look.px(2)), look.accent);
-        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-        mask.setCornerRadius(look.px(32));
-        mask.setColor(0xFFFFFFFF);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3CFFFFFF), edge, mask));
-        b.addView(look.sign(look.text(Words.of("Drive"), 22, look.accent, true), Signs.WHEEL, 28));
+        TextView name = look.text(Words.of("Drive"), 22, Look.TEXT, true);
+        name.setCompoundDrawablesRelativeWithIntrinsicBounds(SignIcon.alone(Signs.WHEEL, look.accent, look.px(30)), null, null, null);
+        name.setCompoundDrawablePadding(look.px(12));
+        b.addView(name);
+        panel(b, CONTACTS, 32);
         b.setContentDescription(Words.of("Drive"));
         b.setOnClickListener(drive);
         return Press.on(b);
