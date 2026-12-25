@@ -30,3 +30,4 @@ run all t.One films
 run all t.One stickFiles
 run all t.One faces
 run all t.One start
+run all t.One mend

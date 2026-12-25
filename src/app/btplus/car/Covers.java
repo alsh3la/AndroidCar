@@ -291,6 +291,15 @@ final class Covers {
         }
     }
 
+    /** Whether a song has a cover, inside or beside it. Null when it can't be read. */
+    static Boolean has(File song) {
+        byte[] b = inside(song);
+        if (b != null && b.length > 0) return true;
+        File[] near = song.getParentFile().listFiles();
+        if (near != null) for (File f : near) if (BESIDE.contains(f.getName().toLowerCase(Locale.US))) return true;
+        return b == null ? null : Boolean.FALSE;
+    }
+
     static void close(MediaMetadataRetriever r) {
         try {
             r.release();

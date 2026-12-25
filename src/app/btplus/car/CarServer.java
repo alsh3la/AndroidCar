@@ -83,6 +83,10 @@ import java.util.concurrent.Executors;
  * GET  /lists                      ["name", ...] the playlists here; POST /play?list=name plays one, and without a name goes on
  * POST /location?lat=..&lon=..&acc=..&speed=..&course=..&alt=..   this unit's location; 409 until Android allows it
  *                                  Every answer to /orders can hold "car": [latitude, longitude, meters], where this unit is.
+ * GET  /check?from=0               the songs that lack a title, artist, cover or lyrics, a few at a time; see SongCheck
+ * GET  /playlists                  the songs and playlists here; see Playlists
+ * PUT  /playlist?name=..           saves a playlist: ["1A2B-3C4D/Music/a.mp3", ...]. With &at=.. in place of that file,
+ *                                  also under a new name. 409 if the name is taken. Answers {"at": ".."}. DELETE /file removes one
  * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
@@ -408,6 +412,20 @@ final class CarServer {
         if (what.equals("GET /file")) {
             sendFile(phone, place(asked.get("at")));
             return null;
+        }
+        if (what.equals("GET /check")) {
+            int from;
+            try {
+                from = asked.get("from") == null ? 0 : Integer.parseInt(asked.get("from"));
+            } catch (NumberFormatException wrong) {
+                throw new Refused(400, "from is a number");
+            }
+            return SongCheck.from(context, SongLibrary.get(context).songs(), from).toString();
+        }
+        if (what.equals("GET /playlists")) return Playlists.all(context, SongLibrary.get(context)).toString();
+        if (what.equals("PUT /playlist")) {
+            if (length < 0 || length > LARGEST_LIBRARY) throw new Refused(length < 0 ? 411 : 413, "wrong length");
+            return new JSONObject().put("at", change(what, asked, in, length)).toString();
         }
         if (what.equals("PUT /file") || what.equals("DELETE /file") || what.equals("POST /folder") || what.equals("POST /rename")) {
             change(what, asked, in, length);
@@ -993,11 +1011,26 @@ final class CarServer {
         }
     }
 
-    private void change(String what, Map<String, String> asked, InputStream in, long length) throws IOException {
-        File f = place(asked.get("at"));
+    /** Returns where a playlist was saved, and null for the other changes. */
+    private String change(String what, Map<String, String> asked, InputStream in, long length) throws IOException {
+        boolean list = what.equals("PUT /playlist");
+        File f = list && asked.get("at") == null ? null : place(asked.get("at"));
         String name = StickFiles.name(asked.get("name"));
+        String saved = null;
         try {
-            if (what.equals("DELETE /file")) {
+            if (list) {
+                if (name == null || Playlists.isFavorites(name)) throw new Refused(name == null ? 400 : 409, "not this name");
+                if (f != null && !f.getName().toLowerCase(Locale.US).matches(".*\\.m3u8?")) throw new Refused(400, "not a playlist");
+                ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+                copy(in, out, length);
+                try {
+                    saved = StickFiles.place(context, Playlists.save(context, SongLibrary.get(context), f, name, new JSONArray(new String(out.toByteArray(), "UTF-8"))));
+                } catch (Playlists.Taken taken) {
+                    throw new Refused(409, "name taken");
+                } catch (org.json.JSONException wrong) {
+                    throw new Refused(400, "not a list");
+                }
+            } else if (what.equals("DELETE /file")) {
                 if (StickFiles.mustStay(context, f)) throw new Refused(403, "must stay");
                 StickFiles.delete(context, f);
             } else {
@@ -1035,7 +1068,8 @@ final class CarServer {
         }
         UsbLog.add("phone link: files changed, " + what);
         main.removeCallbacks(readSongs);
-        main.postDelayed(readSongs, 3000);
+        main.postDelayed(readSongs, list ? 300 : 3000);
+        return saved;
     }
 
     // ---- Songs ---------------------------------------------------------------------------

@@ -65,6 +65,9 @@ final class SongLibrary {
     static final class Playlist {
         final String name;
         final List<Song> songs = new ArrayList<Song>();
+        File file;
+        /** How many songs of the list weren't found. */
+        int lost;
 
         Playlist(String name) { this.name = name; }
     }
@@ -226,7 +229,7 @@ final class SongLibrary {
                 listed = new HashSet<Song>();
                 for (Playlist l : made) {
                     // One list for the stars, whether they were given here or on the computer.
-                    if (l.name.equalsIgnoreCase("Favorites") || l.name.equals("\u0627\u0644\u0645\u0641\u0636\u0644\u0629")) listed.addAll(l.songs);
+                    if (Playlists.isFavorites(l.name)) listed.addAll(l.songs);
                     else playlists.add(l);
                 }
                 found = there;
@@ -278,6 +281,7 @@ final class SongLibrary {
                 // An old list in Arabic may use Windows' own letters.
                 Playlist arabic = readList(name, Lyrics.plainText(b, true), byName);
                 if (arabic.songs.size() > l.songs.size()) l = arabic;
+                l.file = f;
                 if (!l.songs.isEmpty()) made.add(l);
             } catch (IOException gone) {
                 // The stick was pulled out.
@@ -302,6 +306,7 @@ final class SongLibrary {
             if (path.startsWith("#PLAYLIST:") && path.length() > 10) {
                 Playlist named = new Playlist(path.substring(10).trim());
                 named.songs.addAll(l.songs);
+                named.lost = l.lost;
                 l = named;
             }
             if (path.isEmpty() || path.startsWith("#")) continue;
@@ -318,6 +323,7 @@ final class SongLibrary {
                 }
             }
             if (best != null) l.songs.add(best);
+            else l.lost++;
         }
         return l;
     }

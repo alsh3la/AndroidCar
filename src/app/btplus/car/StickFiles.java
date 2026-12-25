@@ -59,6 +59,12 @@ final class StickFiles {
         return null;
     }
 
+    /** The other way around: the place of a file, or null when it is on no drive. */
+    static String place(Context c, File f) {
+        File drive = driveOf(c, f);
+        return drive == null ? null : drive.getName() + f.getPath().substring(drive.getPath().length());
+    }
+
     private static File driveOf(Context c, File f) {
         for (File drive : SongLibrary.drives(c)) {
             if (f.equals(drive) || f.getPath().startsWith(drive.getPath() + "/")) return drive;

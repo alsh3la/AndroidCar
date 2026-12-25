@@ -1,4 +1,4 @@
-26
-0.26
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.26.apk
-FLAC covers: also when an ID3 tag stands in front of the song, or when the picture is kept among the names.
+27
+0.27
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.27.apk
+Works with Grim's new Fix My Songs and Playlists: see which songs miss a name, cover or lyrics, and edit the playlists on the USB from the iPhone.
