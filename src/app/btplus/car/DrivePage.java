@@ -107,14 +107,8 @@ final class DrivePage {
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);
         SongLibrary.Song file = NowPlaying.file(context);
         cover.show(song, NowPlaying.artist(context), file);
-        lyrics.follow(file != null || song == null ? file : SongLibrary.get(context).match(song, NowPlaying.artist(context)));
-        progress.setSeeker(!NowPlaying.isFile(context) ? null : new ProgressLine.Seeker() {
-            @Override
-            public void onSeek(float part) {
-                SongPlayer p = SongPlayer.get(context);
-                p.seek((long) (part * p.lengthMs()));
-            }
-        });
+        lyrics.follow(file != null || song == null ? file : SongLibrary.get(context).match(song, NowPlaying.artist(context)),
+                file != null ? null : song, NowPlaying.artist(context));
         tick();
     }
 
@@ -133,6 +127,13 @@ final class DrivePage {
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
         progress.setVisibility(known ? View.VISIBLE : View.INVISIBLE);
+        progress.setSeeker(!NowPlaying.isFile(context) ? CarServer.get(context).seeker() : new ProgressLine.Seeker() {
+            @Override
+            public void onSeek(float part) {
+                SongPlayer p = SongPlayer.get(context);
+                p.seek((long) (part * p.lengthMs()));
+            }
+        });
         if (known) progress.setPart((float) at / length);
     }
 }

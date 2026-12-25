@@ -8,7 +8,7 @@ import android.view.View;
 
 /**
  * Shows how far the song is. Files can be dragged to another place, which shows as a knob. The
- * module takes no such command, so songs from the phone have none.
+ * module takes no such command, so songs from the phone have one only while Grim listens.
  */
 final class ProgressLine extends View {
     interface Seeker {
@@ -31,8 +31,9 @@ final class ProgressLine extends View {
     }
 
     void setSeeker(Seeker s) {
-        if ((s == null) == (seeker == null)) return;
+        boolean same = (s == null) == (seeker == null);
         seeker = s;
+        if (same) return;
         dragging = false;
         invalidate();
     }

@@ -10,6 +10,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.IOException;
+
 /** Shows the lyrics over the cover, and moves along with the song when they have times. */
 final class LyricsBox {
     private static final long STEP_MS = 200;
@@ -64,14 +67,20 @@ final class LyricsBox {
         show();
     }
 
-    /** Call when the song may have changed. The file is null when no file of the song is known. */
-    void follow(final SongLibrary.Song file) {
-        final String now = file == null ? null : file.file.getPath();
+    /**
+     * Call when the song may have changed. The file is null when no file of the song is known. Then,
+     * or when it has no lyrics, those that the phone sent are used.
+     */
+    void follow(final SongLibrary.Song file, String title, String artist) {
+        File f = title == null ? null : Covers.lyricsFile(look.context, title, artist);
+        final File sent = f != null && f.isFile() ? f : null;
+        final String now = file == null && sent == null ? null
+                : (file == null ? "" : file.file.getPath()) + "\n" + (sent == null ? "" : sent.getName() + sent.lastModified());
         if (now == null ? song == null : now.equals(song)) return;
         song = now;
         lyrics = null;
         show();
-        if (file == null) return;
+        if (now == null) return;
         if (reader == null) {
             HandlerThread t = new HandlerThread("lyrics");
             t.start();
@@ -80,7 +89,13 @@ final class LyricsBox {
         reader.post(new Runnable() {
             @Override
             public void run() {
-                final Lyrics l = Lyrics.of(file.file);
+                Lyrics found = file == null ? null : Lyrics.of(file.file);
+                try {
+                    if (found == null && sent != null) found = Lyrics.parse(Lyrics.plainText(Lyrics.readAll(sent), false));
+                } catch (IOException gone) {
+                    // The cover stays.
+                }
+                final Lyrics l = found;
                 main.post(new Runnable() {
                     @Override
                     public void run() {

@@ -523,7 +523,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         Look.put(artist, line);
         Look.put(album, song ? bt.album() : null);
         cover.show(song ? bt.title() : null, bt.artist(), null);
-        lyrics.follow(song ? library.match(bt.title(), bt.artist()) : null);
+        lyrics.follow(song ? library.match(bt.title(), bt.artist()) : null, song ? bt.title() : null, bt.artist());
 
         boolean keys = bt.connected();
         ((View) play.getParent()).setVisibility(keys ? View.VISIBLE : View.GONE);
@@ -561,6 +561,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         boolean known = bt.connected() && bt.title() != null && at >= 0 && length > 0;
         times.setVisibility(known ? View.VISIBLE : View.GONE);
         if (!known) return;
+        progress.setSeeker(CarServer.get(this).seeker());
         progress.setPart((float) at / length);
         elapsed.setText(clockText(at));
         total.setText(clockText(length));

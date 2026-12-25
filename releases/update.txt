@@ -1,4 +1,4 @@
-11
-0.11
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.11.apk
-Gets songs and covers from the Grim app on your iPhone, over the hotspot. Turn it on in Setup.
+12
+0.12
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.12.apk
+Lyrics and a movable timeline for songs that play in Grim, and a fix for a crash when the phone link can't start.

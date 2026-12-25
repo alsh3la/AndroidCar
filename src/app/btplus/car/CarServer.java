@@ -42,6 +42,10 @@ import java.util.concurrent.Executors;
  * GET  /songs                      [{"name": "a.mp3", "size": 123}, ...] what was sent before
  * PUT  /songs?name=a.mp3           a song, as it is on the phone
  * PUT  /cover?title=...&artist=... the cover of a song that the phone plays over Bluetooth
+ * PUT  /lyrics?title=...&artist=... its lyrics, as text with or without [mm:ss.xx] times
+ * GET  /orders?title=...&artist=...  waits for what the person does here to the song that the phone
+ *                                  plays: {"do": "seek", "ms": 61000}, or {} after a while.
+ *                                  With &told=1 the name is also shown, because Bluetooth lacks it.
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
  */
@@ -49,7 +53,7 @@ final class CarServer {
     static final int PORT = 8787;
     private static final String SERVICE = "_btplus._tcp";
     private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
-    private static final long LARGEST_COVER = 4 << 20, LARGEST_SONG = 1L << 30, KEEP_FREE = 100L << 20;
+    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_SONG = 1L << 30, KEEP_FREE = 100L << 20;
     private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
 
     private static CarServer instance;
@@ -61,7 +65,7 @@ final class CarServer {
 
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    private final ExecutorService workers = Executors.newFixedThreadPool(8);
     private volatile ServerSocket socket;
     private volatile String problem;
     private String address;
@@ -115,7 +119,8 @@ final class CarServer {
             UsbLog.add("phone link failed: " + taken.getClass().getSimpleName());
         }
         main.removeCallbacks(check);
-        check.run();
+        if (socket != null) check.run();
+        else main.postDelayed(check, CHECK_MS); // Tries again.
     }
 
     private void close() {
@@ -124,6 +129,10 @@ final class CarServer {
         address = null;
         ServerSocket s = socket;
         socket = null;
+        synchronized (orders) {
+            waiting = false;
+            orders.notifyAll();
+        }
         if (s == null) return;
         try {
             s.close();
@@ -340,6 +349,7 @@ final class CarServer {
         String who = heads.get("authorization");
         if (who == null || !who.startsWith("Bearer ") || !tokens().contains(who.substring(7))) throw new Refused(401, "not paired");
         if (what.equals("GET /songs")) return songs();
+        if (what.equals("GET /orders")) return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
         if (!what.startsWith("PUT ")) throw new Refused(404, "unknown");
         if (length <= 0) throw new Refused(411, "no length");
         if ("100-continue".equalsIgnoreCase(heads.get("expect"))) {
@@ -352,10 +362,17 @@ final class CarServer {
             ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
             copy(in, out, length);
             if (!Covers.keep(context, title, asked.get("artist"), out.toByteArray())) throw new Refused(415, "not a picture");
-            main.post(new Runnable() {
-                @Override
-                public void run() { SongLibrary.get(context).coversChanged(); }
-            });
+            redraw();
+            return "{}";
+        }
+        if (what.equals("PUT /lyrics")) {
+            if (length > LARGEST_LYRICS) throw new Refused(413, "too big");
+            String title = asked.get("title");
+            if (title == null || title.isEmpty()) throw new Refused(400, "no title");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            Covers.keepLyrics(context, title, asked.get("artist"), out.toByteArray());
+            redraw();
             return "{}";
         }
         if (what.equals("PUT /songs")) {
@@ -363,6 +380,96 @@ final class CarServer {
             return "{}";
         }
         throw new Refused(404, "unknown");
+    }
+
+    private final Runnable show = new Runnable() {
+        @Override
+        public void run() { SongLibrary.get(context).coversChanged(); }
+    };
+
+    private void redraw() { main.post(show); }
+
+    // ---- What is done here to the phone's song ---------------------------------------------
+
+    private static final long WAIT_MS = 20000, AWAY_MS = 4000;
+    private final Object orders = new Object();
+    /** Counts the requests that wait, because only the newest one is still heard by the phone. */
+    private int newest;
+    private boolean waiting;
+    private long waitedAt;
+    private String playingTitle, playingArtist;
+    private boolean told;
+    private long seekTo = -1;
+
+    /** Waits until the person does something here, or a while. */
+    private String order(String title, String artist, boolean told) throws Exception {
+        if (title == null || title.isEmpty()) throw new Refused(400, "no title");
+        synchronized (orders) {
+            int me = ++newest;
+            orders.notifyAll();
+            boolean other = !title.equals(playingTitle);
+            if (other) seekTo = -1;
+            playingTitle = title;
+            playingArtist = artist;
+            this.told = told;
+            waiting = true;
+            if (other) redraw();
+            long until = System.currentTimeMillis() + WAIT_MS;
+            while (me == newest && seekTo < 0 && socket != null) {
+                long left = until - System.currentTimeMillis();
+                if (left <= 0) break;
+                orders.wait(left);
+            }
+            if (me != newest) return "{}";
+            waiting = false;
+            waitedAt = System.currentTimeMillis();
+            if (told) main.postDelayed(show, AWAY_MS + 200); // The name goes away with the phone.
+            if (seekTo < 0) return "{}";
+            long to = seekTo;
+            seekTo = -1;
+            return new JSONObject().put("do", "seek").put("ms", to).toString();
+        }
+    }
+
+    /** Between two requests the phone is still there. */
+    private boolean listening() { return socket != null && playingTitle != null && (waiting || Math.abs(System.currentTimeMillis() - waitedAt) < AWAY_MS); }
+
+    /** The name of a song that the phone can't send over Bluetooth, or null. */
+    static String toldTitle() {
+        CarServer s = instance;
+        if (s == null) return null;
+        synchronized (s.orders) {
+            return s.told && s.listening() ? s.playingTitle : null;
+        }
+    }
+
+    static String toldArtist() {
+        CarServer s = instance;
+        if (s == null) return null;
+        synchronized (s.orders) {
+            return s.playingArtist;
+        }
+    }
+
+    /** Moves the phone's song when it is let go of, or null when Grim isn't playing the song that shows. */
+    ProgressLine.Seeker seeker() {
+        final BtLink bt = BtLink.get();
+        if (!bt.connected() || bt.title() == null || bt.lengthMs() <= 0) return null;
+        synchronized (orders) {
+            if (!listening() || !SongLibrary.plain(playingTitle).equals(SongLibrary.plain(bt.title()))) return null;
+        }
+        return new ProgressLine.Seeker() {
+            @Override
+            public void onSeek(float part) {
+                long to = (long) (part * bt.lengthMs());
+                synchronized (orders) {
+                    seekTo = to;
+                    orders.notifyAll();
+                }
+                bt.moved(to);
+                UsbLog.add("phone link: moved the song");
+            }
+        };
     }
 
     /** One line of the request's head. */

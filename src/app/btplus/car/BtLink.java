@@ -185,11 +185,21 @@ final class BtLink {
     String error() { return error; }
     boolean connected() { return connected; }
     boolean playing() { return playing; }
-    String title() { return title; }
+    /** The song's name. Grim tells it for songs whose name iOS doesn't send over Bluetooth. */
+    String title() {
+        String told = CarServer.toldTitle();
+        return told != null ? told : title;
+    }
     /** Changes whenever the phone sends another song. */
     int songsHeard() { return songsHeard; }
-    String artist() { return artist; }
-    String album() { return album; }
+    String artist() { return CarServer.toldTitle() != null ? CarServer.toldArtist() : artist; }
+    String album() { return CarServer.toldTitle() != null ? null : album; }
+    /** Shows a new place in the song at once, before the phone reports it. */
+    void moved(long ms) {
+        positionMs = ms;
+        positionAt = SystemClock.elapsedRealtime();
+        changed();
+    }
     long lengthMs() { return lengthMs; }
     String unitName() { return unitName; }
     String pin() { return pin; }

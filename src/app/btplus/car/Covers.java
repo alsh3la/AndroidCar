@@ -159,6 +159,19 @@ final class Covers {
         return true;
     }
 
+    /** The lyrics that the phone sent for one of its songs. The file may not exist. */
+    static File lyricsFile(Context c, String title, String artist) {
+        return new File(new File(c.getFilesDir(), "sent-lyrics"), id(title, artist));
+    }
+
+    static synchronized void keepLyrics(Context c, String title, String artist, byte[] text) throws IOException {
+        File f = lyricsFile(c, title, artist), dir = f.getParentFile();
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null && old.length >= MOST_SAVED) for (File o : old) o.delete();
+        store(text, f);
+    }
+
     private static void store(byte[] data, File f) throws IOException {
         File part = new File(f.getParentFile(), "part");
         FileOutputStream out = new FileOutputStream(part);
