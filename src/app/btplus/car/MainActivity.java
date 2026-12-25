@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, APPS = 7;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -45,6 +45,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private DrivePage drive;
     private HomePage home;
     private AppsPage apps;
+    private MapPage map;
     private LyricsBox lyrics;
     private IdleScreen idle;
     /** True until the finger that closed the video is lifted. */
@@ -89,6 +90,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             if (page == DRIVE) drive.tick();
             if (page == HOME) home.tick();
             if (page == APPS) apps.tick();
+            if (page == MAP) map.tick();
             showNight();
             idle.tick();
             if (page == SETUP && linkNote != null) showLink();
@@ -107,6 +109,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         library = SongLibrary.get(this);
         player = SongPlayer.get(this);
         Widget.follow(this);
+        if (!PhoneGps.on()) PhoneGps.stop(this);
         CarServer.get(this).begin();
         if (state != null) page = state.getInt("page", MUSIC);
         else if (asHome(getIntent())) page = HOME;
@@ -188,7 +191,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     public void onSongsChanged() {
         bt.setDemoFiles(library.songs());
         player.restore(library.songs());
-        if (page == SONGS || page == MUSIC || page == DRIVE || page == HOME || page == APPS) update();
+        if (page == SONGS || page == MUSIC || page == DRIVE || page == HOME || page == APPS || page == MAP) update();
     }
 
     @Override
@@ -207,14 +210,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
         bar = look.row();
-        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup", "Drive", "Home"};
+        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup", "Drive", "Home", "Map"};
         tabs = new TextView[names.length];
         for (int n = 0; n < names.length; n++) {
             // Home comes first in the row.
             final int i = (n + HOME) % names.length, target = i;
             tabs[i] = look.text(Words.of(names[i]), 24, Look.SOFT, true);
             Look.center(tabs[i]);
-            tabs[i].setPadding(look.px(20), 0, look.px(20), 0);
+            tabs[i].setPadding(look.px(15), 0, look.px(15), 0);
             tabs[i].setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { open(target); }
@@ -257,6 +260,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             open(DRIVE);
         } else if (id.equals(Apps.DO + "keypad")) {
             open(CALLS);
+        } else if (id.equals(Apps.DO + "map")) {
+            open(MAP);
+        } else if (id.equals(Apps.DO + Places.HOME) || id.equals(Apps.DO + Places.WORK)) {
+            Places.Place p = Places.saved(this, id.substring(Apps.DO.length()));
+            if (p == null) {
+                open(MAP);
+                tell("Set your home and work on the Map page first.");
+            } else if (!Places.go(this, p)) {
+                tell("Install a map app first, such as Google Maps, Waze or Organic Maps.");
+            }
         } else if (id.equals(Apps.DO + "night")) {
             boolean on = dim.getVisibility() == View.VISIBLE;
             prefs.edit().putInt("night", on ? 0 : 2).apply();
@@ -378,10 +391,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 public void onClick(View v) { go(HOME); }
             }, openDrive);
         }
+        if (page == MAP) map = new MapPage(look);
         calls = new CallsPage(look, bt);
         songs = new SongsPage(look, root, openDrive);
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
-                : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view() : setupPage();
+                : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view()
+                : page == MAP ? map.view() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -420,6 +435,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == DRIVE) drive.update();
         else if (page == HOME) home.update();
         else if (page == APPS) apps.update();
+        else if (page == MAP) map.update();
         else updateSetup();
     }
 

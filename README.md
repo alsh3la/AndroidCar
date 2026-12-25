@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.13, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.14, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.13.apk](releases/bluetooth-plus-0.13.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.14.apk](releases/bluetooth-plus-0.14.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -60,6 +60,15 @@ The Home page has the time, the song, favorite contacts and up to five favorite 
 **All apps** opens the launcher with favorites, recent apps, shortcuts and every app; hold one to
 give it a star. **Setup > Home screen** makes the page the unit's home screen, and **Turn off** there
 brings the old one back. That also happens by itself if the app fails twice within a minute.
+
+## Navigation
+
+The **Map** page starts directions in the unit's map app (Google Maps, Waze or any other): type a
+place, or use Home, Work and the last places. Grim can send a place too.
+
+Grim can also be the unit's GPS. In the unit's **Developer options > Select mock location app**, pick
+Bluetooth+, then turn on **Be the car's GPS** in Grim's Car screen. Without news from the phone for
+15 seconds, the unit's own GPS takes over again. Places and locations are never written to the log.
 
 ## Lyrics
 

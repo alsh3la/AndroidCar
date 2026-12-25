@@ -1,4 +1,4 @@
-13
-0.13
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.13.apk
-Choose Grim's songs from the car, see your iPhone's battery, and get videos and web links from Grim.
+14
+0.14
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.14.apk
+New Map page: start directions in your map app, and use your iPhone as this unit's GPS.

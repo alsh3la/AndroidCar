@@ -56,6 +56,8 @@ import java.util.concurrent.Executors;
  *                                  &battery=83 and &charging=1 tell about the phone.
  * PUT  /videos?name=a.mp4          a video for the idle screen
  * POST /open?url=https://...       opens a web page here
+ * POST /navigate?to=...&name=...    shows the way to an address or "latitude,longitude"; as=home or as=work saves it instead
+ * POST /location?lat=..&lon=..&acc=..&speed=..&course=..&alt=..   this unit's location; 409 until Android allows it
  * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
@@ -154,6 +156,7 @@ final class CarServer {
         } catch (IOException ignored) {
             // It is closed either way.
         }
+        PhoneGps.stop(context);
         UsbLog.add("phone link off");
     }
 
@@ -371,6 +374,14 @@ final class CarServer {
             open(asked.get("url"));
             return "{}";
         }
+        if (what.equals("POST /navigate")) {
+            navigate(asked.get("to"), asked.get("name"), asked.get("as"));
+            return "{}";
+        }
+        if (what.equals("POST /location")) {
+            locate(asked);
+            return "{}";
+        }
         if (what.equals("GET /orders")) {
             tellBattery(asked.get("battery"), asked.containsKey("charging"));
             return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
@@ -475,6 +486,44 @@ final class CarServer {
             throw new Refused(501, "no browser");
         }
         UsbLog.add("phone link: opened a web page");
+    }
+
+    // ---- Navigation ------------------------------------------------------------------------
+
+    private void navigate(String to, String name, String as) throws IOException {
+        if (to == null || to.trim().isEmpty() || to.length() > 500) throw new Refused(400, "no place");
+        // A link from a map app is opened as it is: the place is behind it.
+        if (to.matches("(?i)[a-z][a-z0-9+.-]*://.*")) {
+            if (as != null) throw new Refused(400, "a link can't be saved");
+            open(to);
+            return;
+        }
+        Places.Place p = new Places.Place(name, to);
+        if (Places.HOME.equals(as) || Places.WORK.equals(as)) Places.save(context, as, p);
+        else if (as != null) throw new Refused(400, "unknown");
+        else if (!Places.go(context, p)) throw new Refused(501, "no map app");
+        redraw();
+    }
+
+    private void locate(Map<String, String> asked) throws IOException {
+        double lat = number(asked, "lat", Double.NaN), lon = number(asked, "lon", Double.NaN);
+        if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Refused(400, "no location");
+        if (!PhoneGps.take(context, lat, lon, (float) number(asked, "acc", 50), (float) number(asked, "speed", -1),
+                (float) number(asked, "course", -1), number(asked, "alt", 0))) {
+            throw new Refused(409, "not allowed yet");
+        }
+    }
+
+    private static double number(Map<String, String> asked, String key, double other) throws IOException {
+        String s = asked.get(key);
+        if (s == null) return other;
+        try {
+            double d = Double.parseDouble(s);
+            if (!Double.isNaN(d) && !Double.isInfinite(d)) return d;
+        } catch (NumberFormatException wrong) {
+            // Refused below.
+        }
+        throw new Refused(400, "not a number");
     }
 
     // ---- What is done here to the phone's song ---------------------------------------------

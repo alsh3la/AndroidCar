@@ -103,6 +103,9 @@ final class Apps {
         l.add(new App(DO + "favorites", Words.of("Shuffle favorites"), new SignIcon("\u2605", 0xFFFFBE55)));
         l.add(new App(DO + "all", Words.of("Shuffle all songs"), new SignIcon("\u266B", 0xFF6FDC9A)));
         l.add(new App(DO + "drive", Words.of("Driving screen"), new SignIcon("\u25B6", 0xFF7CC4FF)));
+        l.add(new App(DO + "map", Words.of("Map"), new SignIcon("\u25B2", 0xFFFFBE55)));
+        l.add(new App(DO + Places.HOME, Words.of("Go home"), new SignIcon("\u2302", 0xFF7CC4FF)));
+        l.add(new App(DO + Places.WORK, Words.of("Go to work"), new SignIcon("\u2192", 0xFFC39BFF)));
         l.add(new App(DO + "keypad", Words.of("Calls"), new SignIcon("\u260E", 0xFF6FDC9A)));
         l.add(new App(DO + "night", Words.of("Night mode"), new SignIcon("\u263E", 0xFFC39BFF)));
         l.add(new App(DO + "video", Words.of("Idle video"), new SignIcon("\u25A0", 0xFFFF7A6B)));
