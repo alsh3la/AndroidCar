@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, APPS = 7;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -43,6 +43,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private SongPlayer player;
     private CoverSlot cover;
     private DrivePage drive;
+    private HomePage home;
+    private AppsPage apps;
     private LyricsBox lyrics;
     private IdleScreen idle;
     /** True until the finger that closed the video is lifted. */
@@ -84,6 +86,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             if (page == CALLS) calls.tick();
             if (page == SONGS) songs.tick();
             if (page == DRIVE) drive.tick();
+            if (page == HOME) home.tick();
+            if (page == APPS) apps.tick();
             showNight();
             idle.tick();
             showBars();
@@ -102,8 +106,28 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         player = SongPlayer.get(this);
         Widget.follow(this);
         if (state != null) page = state.getInt("page", MUSIC);
+        else if (asHome(getIntent())) page = HOME;
         build();
     }
+
+    private static boolean asHome(Intent i) { return i != null && i.hasCategory(Intent.CATEGORY_HOME); }
+
+    /** The unit's Home button, when this app is the home screen. */
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (!asHome(i)) return;
+        idle.touched();
+        if (!bt.inCall()) open(HOME);
+    }
+
+    private final Apps.Listener appsRead = new Apps.Listener() {
+        @Override
+        public void onApps() {
+            if (page == HOME) home.update();
+            else if (page == APPS) apps.update();
+        }
+    };
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
@@ -121,12 +145,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         library.add(this);
         player.add(this);
         library.load();
+        player.restore(library.songs());
+        Apps.load(this, appsRead);
         bt.start();
         wantsSound = page == MUSIC || page == DRIVE;
         if (!checkedThisRun && !bt.demo()) {
             checkedThisRun = true;
             checkUpdate(false);
         }
+        // The home screen may have been chosen in Android's settings meanwhile.
+        if (page == SETUP) showPage();
         update();
         clock.post(tick);
     }
@@ -156,12 +184,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     @Override
     public void onSongsChanged() {
         bt.setDemoFiles(library.songs());
-        if (page == SONGS || page == MUSIC || page == DRIVE) update();
+        player.restore(library.songs());
+        if (page == SONGS || page == MUSIC || page == DRIVE || page == HOME || page == APPS) update();
     }
 
     @Override
     public void onPlayerChanged() {
-        if (page == SONGS || page == DRIVE) update();
+        if (page == SONGS || page == DRIVE || page == HOME || page == APPS) update();
     }
 
     // ---- Frame ---------------------------------------------------------------------------
@@ -175,18 +204,19 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
         bar = look.row();
-        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup", "Drive"};
+        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup", "Drive", "Home"};
         tabs = new TextView[names.length];
-        for (int i = 0; i < names.length; i++) {
-            final int target = i;
+        for (int n = 0; n < names.length; n++) {
+            // Home comes first in the row.
+            final int i = (n + HOME) % names.length, target = i;
             tabs[i] = look.text(Words.of(names[i]), 24, Look.SOFT, true);
             Look.center(tabs[i]);
-            tabs[i].setPadding(look.px(22), 0, look.px(22), 0);
+            tabs[i].setPadding(look.px(20), 0, look.px(20), 0);
             tabs[i].setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { open(target); }
             });
-            bar.addView(tabs[i], look.at(WRAP, look.px(64), 0, 0, 8));
+            bar.addView(tabs[i], look.at(WRAP, look.px(64), 0, 0, 4));
         }
         phoneStatus = look.text("", 20, Look.SOFT, false);
         Look.oneLine(phoneStatus);
@@ -218,6 +248,38 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         go(target);
     }
 
+    /** Does what a shortcut on the home page or in the launcher stands for. */
+    void shortcut(String id) {
+        if (id.equals(Apps.DO + "drive")) {
+            open(DRIVE);
+        } else if (id.equals(Apps.DO + "keypad")) {
+            open(CALLS);
+        } else if (id.equals(Apps.DO + "night")) {
+            boolean on = dim.getVisibility() == View.VISIBLE;
+            prefs.edit().putInt("night", on ? 0 : 2).apply();
+            showNight();
+        } else if (id.equals(Apps.DO + "video")) {
+            idle.show();
+            showBars();
+            if (!idle.showing()) tell("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.");
+        } else if (id.equals(Apps.DO + "wifi")) {
+            startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
+        } else {
+            List<SongLibrary.Song> list = library.songs();
+            boolean mix = !id.startsWith(Apps.LIST);
+            if (id.equals(Apps.DO + "favorites")) list = library.favorites();
+            for (SongLibrary.Playlist p : library.playlists()) if (id.equals(Apps.LIST + p.name)) list = p.songs;
+            if (list.isEmpty()) {
+                tell(library.songs().isEmpty() ? "No songs found. Is the USB stick in?" : "No favorites yet. Tap a star on the Songs page.");
+                return;
+            }
+            if (mix) player.setShuffle(true);
+            player.play(list, mix ? new java.util.Random().nextInt(list.size()) : 0);
+        }
+    }
+
+    private void tell(String words) { Toast.makeText(this, Words.of(words), Toast.LENGTH_LONG).show(); }
+
     private int pageBeforeDrive = MUSIC;
 
     private final View.OnClickListener openDrive = new View.OnClickListener() {
@@ -228,7 +290,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     @Override
     public void onBackPressed() {
         if (page == DRIVE) go(pageBeforeDrive);
-        else super.onBackPressed();
+        else if (page == APPS) go(HOME);
+        else if (!Apps.isHome(this)) super.onBackPressed();
+        // There is nothing behind a home screen.
+        else go(HOME);
     }
 
     /** Hides the unit's own bars on the driving screen and during a video. */
@@ -278,7 +343,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void showPage() {
         for (int i = 0; i < tabs.length; i++) {
-            boolean on = i == page;
+            boolean on = i == page || i == HOME && page == APPS;
             tabs[i].setTextColor(on ? Look.ON_ACCENT : Look.SOFT);
             tabs[i].setBackground(look.round(on ? look.accent : 0, 32));
             tabs[i].setSelected(on);
@@ -286,19 +351,34 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         content.removeAllViews();
         phonesShown = null;
         root.setBackground(Theme.backdrop());
-        bar.setVisibility(page == DRIVE ? View.GONE : View.VISIBLE);
+        bar.setVisibility(page == DRIVE || page == APPS ? View.GONE : View.VISIBLE);
         showBars();
-        ((LinearLayout.LayoutParams) content.getLayoutParams()).topMargin = look.px(page == DRIVE ? 2 : 16);
+        ((LinearLayout.LayoutParams) content.getLayoutParams()).topMargin = look.px(page == DRIVE ? 2 : page == APPS ? 0 : 16);
         if (page == DRIVE) {
             drive = new DrivePage(look, root, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { go(pageBeforeDrive); }
             });
         }
+        if (page == HOME) {
+            home = new HomePage(look, root, openDrive, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { MainActivity.this.open(APPS); }
+            }, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { MainActivity.this.open(CALLS); }
+            });
+        }
+        if (page == APPS) {
+            apps = new AppsPage(look, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { go(HOME); }
+            }, openDrive);
+        }
         calls = new CallsPage(look, bt);
         songs = new SongsPage(look, root, openDrive);
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
-                : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : setupPage();
+                : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -329,6 +409,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == PHONES) updatePhones();
         else if (page == CALLS) calls.update();
         else if (page == DRIVE) drive.update();
+        else if (page == HOME) home.update();
+        else if (page == APPS) apps.update();
         else updateSetup();
     }
 
@@ -406,6 +488,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 bt.next();
             }
         });
+        Swipe.on(art, previous, next);
         musicAction = look.button("", true);
         side.addView(keys, look.wide(20));
         side.addView(musicAction, look.at(WRAP, look.px(76), 24, 0, 0));
@@ -670,6 +753,33 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         more.addView(night, look.at(WRAP, look.px(64), 0, 0, 0));
         page.addView(more, look.wide(20));
+
+        LinearLayout homeRow = look.row();
+        final boolean offered = Apps.homeOffered(this);
+        LinearLayout homeWords = look.column();
+        homeWords.addView(look.text(Words.of("Home screen"), 26, Look.TEXT, true), look.wide(0));
+        homeWords.addView(look.text(!offered ? Words.of("Shows the Home page when the unit starts and when you press Home. You can go back at any time.")
+                : Apps.isHome(this) ? Words.of("Bluetooth+ is the home screen. Turn off brings the old one back.")
+                : Words.of("Almost done: tap Choose and pick Bluetooth+. If asked, tap Always."), 20, Look.SOFT, false), look.wide(2));
+        homeRow.addView(homeWords, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (offered) {
+            homeRow.addView(action(Words.of("Choose"), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { Apps.chooseHome(MainActivity.this); }
+            }), look.at(WRAP, look.px(64), 0, 16, 0));
+        }
+        TextView homeSwitch = action(offered ? Words.of("Turn off") : Words.of("Turn on"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Apps.offerHome(MainActivity.this, !offered);
+                if (!offered) Apps.chooseHome(MainActivity.this);
+                build();
+                update();
+            }
+        });
+        homeSwitch.setContentDescription(offered ? Words.of("Stop being the home screen") : Words.of("Become the home screen"));
+        homeRow.addView(homeSwitch, look.at(WRAP, look.px(64), 0, 12, 0));
+        page.addView(homeRow, look.wide(20));
 
         final int videos = IdleScreen.videos(this).size();
         LinearLayout idleRow = look.row();

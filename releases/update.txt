@@ -1,4 +1,4 @@
-8
-0.8
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.8.apk
-Lyrics, playlists, favorite songs, dark themes, idle video and a PC tool for the USB stick.
+9
+0.9
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.9.apk
+Home screen, quick launcher with recent apps and shortcuts, swipe to skip, and songs go on where they stopped.

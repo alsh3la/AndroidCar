@@ -8,7 +8,7 @@ import android.view.View;
 
 /** A round button that draws its own play, pause or skip sign. */
 final class IconButton extends View {
-    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREVIOUS = 3, SHUFFLE = 4, REPEAT = 5, REPEAT_ONE = 6;
+    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREVIOUS = 3, SHUFFLE = 4, REPEAT = 5, REPEAT_ONE = 6, HOME = 7;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -54,6 +54,21 @@ final class IconButton extends View {
             c.drawRect(cx + r * 0.25f, cy - r, cx + r * 0.85f, cy + r, paint);
         } else if (icon == PLAY) {
             triangle(c, cx - r * 0.65f, cx + r * 1.05f, cy, r * 1.05f);
+        } else if (icon == HOME) {
+            path.reset();
+            path.moveTo(cx, cy - r * 1.15f);
+            path.lineTo(cx + r * 1.25f, cy);
+            path.lineTo(cx + r * 0.85f, cy);
+            path.lineTo(cx + r * 0.85f, cy + r);
+            path.lineTo(cx + r * 0.25f, cy + r);
+            path.lineTo(cx + r * 0.25f, cy + r * 0.3f);
+            path.lineTo(cx - r * 0.25f, cy + r * 0.3f);
+            path.lineTo(cx - r * 0.25f, cy + r);
+            path.lineTo(cx - r * 0.85f, cy + r);
+            path.lineTo(cx - r * 0.85f, cy);
+            path.lineTo(cx - r * 1.25f, cy);
+            path.close();
+            c.drawPath(path, paint);
         } else if (icon == SHUFFLE) {
             stroke(s);
             path.reset();

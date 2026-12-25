@@ -48,6 +48,7 @@ final class UsbLog {
         add("==== Bluetooth+ " + version + " started, SDK " + Build.VERSION.SDK_INT + ", "
                 + TopwayChannel.property("ro.tw.version") + ", original app "
                 + (OriginalApp.off(c) ? "off" : "on"));
+        final Context app = c.getApplicationContext();
         final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             @Override
@@ -56,6 +57,7 @@ final class UsbLog {
                 e.printStackTrace(new PrintWriter(s));
                 add("CRASH on " + thread.getName() + "\n" + s);
                 write();
+                Apps.crashed(app);
                 if (before != null) before.uncaughtException(thread, e);
             }
         });

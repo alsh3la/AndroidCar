@@ -4,14 +4,15 @@ A modern Bluetooth app for Topway (Allwinner T3L) Android car head units: music,
 contacts, songs from a USB stick with their covers, a driving screen, a home screen widget, and the
 unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 
+![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.8, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.9, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.8.apk](releases/bluetooth-plus-0.8.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.9.apk](releases/bluetooth-plus-0.9.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -41,6 +42,13 @@ Bluetooth+/
 A theme has a line for each part: `name`, `background`, `panel`, `raised`, `accent`, `text`, `soft`
 (colors such as `#FF5A9A`), `corners` (0 to 2), `covercolors` (on or off) and `picture`. Themes stay
 dark: colors that are too bright for a background are darkened.
+
+## Home screen
+
+The Home page has the time, the song, favorite contacts and up to five favorite apps or shortcuts.
+**All apps** opens the launcher with favorites, recent apps, shortcuts and every app; hold one to
+give it a star. **Setup > Home screen** makes the page the unit's home screen, and **Turn off** there
+brings the old one back. That also happens by itself if the app fails twice within a minute.
 
 ## Lyrics
 

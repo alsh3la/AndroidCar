@@ -92,6 +92,7 @@ final class DrivePage {
             @Override
             public void onClick(View v) { NowPlaying.next(context); }
         });
+        Swipe.on(art, previous, next);
         side.addView(keys, look.wide(4));
         root.addView(side, new LinearLayout.LayoutParams(0, look.px(ART), 1));
     }
@@ -117,15 +118,18 @@ final class DrivePage {
         tick();
     }
 
+    static String day() {
+        return new SimpleDateFormat("EEEE d MMMM", Words.arabic() ? new Locale("ar") : Locale.ENGLISH).format(new Date());
+    }
+
     static String clock(Context c) {
         return new SimpleDateFormat(DateFormat.is24HourFormat(c) ? "HH:mm" : "h:mm", Locale.ENGLISH).format(new Date());
     }
 
     /** Called every second. */
     void tick() {
-        Date now = new Date();
         time.setText(clock(context));
-        date.setText(new SimpleDateFormat("EEEE d MMMM", Words.arabic() ? new Locale("ar") : Locale.ENGLISH).format(now));
+        date.setText(day());
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
         progress.setVisibility(known ? View.VISIBLE : View.INVISIBLE);

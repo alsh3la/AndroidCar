@@ -2,15 +2,23 @@ package app.btplus.car;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Plays the songs of the picked folder through the unit's normal sound. Main thread only. */
 final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChangeListener,
@@ -40,6 +48,18 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     private boolean ready, wanted, resumeLater, inCall;
     private int lastSource;
     private String problem;
+    /** Where the restored song goes on, or 0, and how long it is. */
+    private long resumeAt, resumeLength;
+    private boolean restored;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private final Runnable remember = new Runnable() {
+        @Override
+        public void run() {
+            savePlace();
+            // The power can go at any moment, so the place is kept while the song plays.
+            if (wanted) clock.postDelayed(this, 5000);
+        }
+    };
 
     private SongPlayer(Context c) {
         context = c;
@@ -55,11 +75,13 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     /** True while a song plays or is about to. */
     boolean playing() { return wanted; }
     String problem() { return problem; }
-    long positionMs() { return ready ? player.getCurrentPosition() : 0; }
-    long lengthMs() { return ready ? Math.max(0, player.getDuration()) : 0; }
+    long positionMs() { return ready ? player.getCurrentPosition() : resumeAt; }
+    long lengthMs() { return ready ? Math.max(0, player.getDuration()) : resumeAt > 0 ? resumeLength : 0; }
 
     void play(List<SongLibrary.Song> songs, int index) {
         ordered = new ArrayList<SongLibrary.Song>(songs);
+        restored = true;
+        saveList();
         failures = 0;
         open(arrange(ordered.get(index)));
     }
@@ -111,6 +133,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
 
     void seek(long ms) {
         if (ready) player.seekTo((int) ms);
+        else if (resumeAt > 0) resumeAt = Math.max(1, ms);
         changed();
     }
 
@@ -130,7 +153,11 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
         if (!takeSound()) return;
         wanted = true;
         problem = null;
-        if (player == null) open(at);
+        if (player == null) {
+            long from = resumeAt;
+            open(at);
+            resumeAt = from;
+        }
         else if (ready) player.start();
         changed();
     }
@@ -138,6 +165,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     private void open(int index) {
         at = index;
         release();
+        resumeAt = 0;
         problem = null;
         if (!takeSound()) return;
         wanted = true;
@@ -206,6 +234,8 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
         if (p != player) return;
         ready = true;
         failures = 0;
+        if (resumeAt > 0) player.seekTo((int) resumeAt);
+        resumeAt = 0;
         if (wanted) player.start();
         changed();
     }
@@ -266,7 +296,63 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
         }
     }
 
+    // ---- Going on after the car was off --------------------------------------------------
+
+    private SharedPreferences place() { return context.getSharedPreferences("place", Context.MODE_PRIVATE); }
+
+    private File listFile() { return new File(context.getFilesDir(), "last-songs"); }
+
+    private void saveList() {
+        final StringBuilder b = new StringBuilder();
+        for (SongLibrary.Song s : ordered) b.append(s.file.getPath()).append('\n');
+        try {
+            FileOutputStream out = new FileOutputStream(listFile());
+            try {
+                out.write(b.toString().getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        } catch (IOException full) {
+            // The song itself is still remembered.
+        }
+    }
+
+    private void savePlace() {
+        if (at < 0) return;
+        place().edit().putString("song", song().file.getPath()).putLong("at", positionMs()).putLong("length", lengthMs()).apply();
+    }
+
+    /** Puts the last song back, paused at the same second, once its folder is read. */
+    void restore(List<SongLibrary.Song> songs) {
+        if (restored || songs.isEmpty()) return;
+        restored = true;
+        String last = place().getString("song", null);
+        Map<String, SongLibrary.Song> byPath = new HashMap<String, SongLibrary.Song>();
+        for (SongLibrary.Song s : songs) byPath.put(s.file.getPath(), s);
+        if (!byPath.containsKey(last)) {
+            // Another stick, perhaps. The right one may still come.
+            restored = false;
+            return;
+        }
+        ordered = new ArrayList<SongLibrary.Song>();
+        try {
+            for (String path : new String(Lyrics.readAll(listFile()), "UTF-8").split("\n")) {
+                if (byPath.containsKey(path)) ordered.add(byPath.get(path));
+            }
+        } catch (IOException none) {
+            // All songs, then.
+        }
+        if (!ordered.contains(byPath.get(last))) ordered = new ArrayList<SongLibrary.Song>(songs);
+        at = arrange(byPath.get(last));
+        resumeAt = Math.max(1, place().getLong("at", 0));
+        resumeLength = place().getLong("length", 0);
+        NowPlaying.fileFirst();
+        changed();
+    }
+
     private void changed() {
+        clock.removeCallbacks(remember);
+        clock.post(remember);
         if (wanted) context.startService(new Intent(context, SongService.class));
         else context.stopService(new Intent(context, SongService.class));
         tellAndroid();

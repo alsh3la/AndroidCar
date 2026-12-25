@@ -9,6 +9,9 @@ final class NowPlaying {
 
     private NowPlaying() {}
 
+    /** After a start, the restored file shows until the phone plays something. */
+    static void fileFirst() { local = true; }
+
     static boolean isFile(Context c) {
         SongPlayer p = SongPlayer.get(c);
         if (p.playing()) local = true;
