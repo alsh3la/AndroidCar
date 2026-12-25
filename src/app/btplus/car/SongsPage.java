@@ -69,12 +69,13 @@ final class SongsPage {
     private LinearLayout panel;
     private SongLibrary.Song shownSong;
     private final View background;
-    private final View.OnClickListener drive;
+    private final View.OnClickListener drive, watchVideos;
     private boolean shownPlaying;
 
-    SongsPage(Look look, View background, View.OnClickListener drive) {
+    SongsPage(Look look, View background, View.OnClickListener drive, View.OnClickListener watchVideos) {
         this.background = background;
         this.drive = drive;
+        this.watchVideos = watchVideos;
         this.look = look;
         library = SongLibrary.get(look.context);
         player = SongPlayer.get(look.context);
@@ -122,7 +123,12 @@ final class SongsPage {
                 24, Look.SOFT, false), look.wide(12));
         TextView b = look.button(Words.of("Choose a folder"), true);
         b.setOnClickListener(pick);
-        c.addView(b, look.at(Look.WRAP, look.px(76), 28, 0, 0));
+        LinearLayout buttons = look.row();
+        buttons.addView(b, look.at(Look.WRAP, look.px(76), 0, 0, 14));
+        TextView watch = look.button(Words.of("Videos"), false);
+        watch.setOnClickListener(watchVideos);
+        buttons.addView(watch, look.at(Look.WRAP, look.px(76), 0, 0, 0));
+        c.addView(buttons, look.wide(28));
         c.addView(look.text(Words.of("A stick prepared on a computer, with a folder called Bluetooth+, is used by itself."),
                 20, Look.SOFT, false), look.wide(28));
         root.addView(c, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
@@ -203,6 +209,10 @@ final class SongsPage {
             public void onClick(View v) { library.read(); }
         });
         under.addView(again, look.at(Look.WRAP, look.px(56), 0, 14, 0));
+        TextView watch = look.button(Words.of("Videos"), false);
+        watch.setPadding(look.px(18), 0, look.px(18), 0);
+        watch.setOnClickListener(watchVideos);
+        under.addView(watch, look.at(Look.WRAP, look.px(56), 0, 14, 0));
         under.addView(change, look.at(Look.WRAP, look.px(56), 0, 14, 0));
         left.addView(under, look.wide(8));
         list = new ListView(look.context);

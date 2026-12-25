@@ -57,7 +57,8 @@ final class DemoChannel implements Channel, MediaPlayer.OnCompletionListener {
     void setFiles(List<SongLibrary.Song> songs) { files = new ArrayList<SongLibrary.Song>(songs); }
 
     /** Ends the sound. Called on the worker, like every command. */
-    void close() {
+    @Override
+    public void close() {
         closed = true;
         release();
     }

@@ -32,6 +32,12 @@ final class Speed implements LocationListener {
         return last < STILL ? 0 : Math.round(last * (miles(c) ? 2.23694f : 3.6f));
     }
 
+    /** True while the car drives. Once it does, only a much slower speed counts as standing. */
+    static synchronized boolean driving(boolean already) {
+        if (last < 0 || SystemClock.elapsedRealtime() - lastMs > GONE_MS) return false;
+        return last > (already ? 1f : 2.5f);
+    }
+
     static boolean miles(Context c) { return c.getSharedPreferences("look", Context.MODE_PRIVATE).getBoolean("miles", false); }
     static void setMiles(Context c, boolean on) { c.getSharedPreferences("look", Context.MODE_PRIVATE).edit().putBoolean("miles", on).apply(); }
 

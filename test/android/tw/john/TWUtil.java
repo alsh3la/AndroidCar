@@ -8,6 +8,9 @@ public class TWUtil {
   public TWUtil(int ch){ sent.add("ch"+ch); }
   public int open(short[] ids,int baud){ return fail?-1:0; }
   public void start(){}
+  public void stop(){}
+  public void close(){ sent.add("closed"); }
+  public void removeHandler(String n){}
   public void addHandler(String n,Handler x){ h=x; }
   public int write(int a){ sent.add(""+a); return a==63488?path:0; }
   public int write(int a,int b){ sent.add(a+","+b); return 0; }

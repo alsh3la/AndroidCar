@@ -7,6 +7,9 @@ interface Channel {
     /** Opens the line. Returns null when it is open, else a short reason. */
     String open(Handler replies);
 
+    /** Lets go of the line, so that it can be opened again. */
+    void close();
+
     /** Sends a command with up to two numbers. Returns null when sent, else a short reason. */
     String send(int command, int... numbers);
 

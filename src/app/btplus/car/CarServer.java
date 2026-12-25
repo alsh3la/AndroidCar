@@ -58,6 +58,11 @@ import java.util.concurrent.Executors;
  *                                  Also {"do": "play", "id": "..."} and {"do": "library"}.
  *                                  &battery=83 and &charging=1 tell about the phone.
  * PUT  /videos?name=a.mp4          a video for the idle screen
+ * GET  /movies                     {"free": bytes, "videos": [{"id": "..", "name": "..", "size": 1, "mine": true}], "now": {..}} all videos here;
+ *                                  mine is what a phone sent, and now is what plays: id, name, at, length (ms), playing
+ * PUT  /movies?name=a.mp4          a video to watch; it isn't used for the idle screen. DELETE /movies?id=.. removes one of mine
+ * POST /watch?id=..                plays a video once; with do=toggle, stop, back or ahead instead, it steers the one on the screen
+ * GET  /watch                      {"now": {..}} as in /movies, or {}. It doesn't read the stick, so it can be asked often
  * POST /open?url=https://...       opens a web page here
  * POST /navigate?to=...&name=...    shows the way to an address or "latitude,longitude"; as=home or as=work saves it instead
  *                                  Answers {"route": "...", "name": "..."} when the person chose the phone for directions.
@@ -79,7 +84,7 @@ final class CarServer {
     static final int PORT = 8787;
     private static final String SERVICE = "_btplus._tcp";
     private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
-    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_CLIP = 256 << 10, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = 1L << 30, KEEP_FREE = 100L << 20;
+    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_CLIP = 256 << 10, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = (4L << 30) - 1, KEEP_FREE = 100L << 20;
     private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
 
     private static CarServer instance;
@@ -389,6 +394,29 @@ final class CarServer {
         String who = heads.get("authorization");
         if (who == null || !who.startsWith("Bearer ") || !tokens().contains(who.substring(7))) throw new Refused(401, "not paired");
         if (what.equals("GET /songs")) return songs();
+        if (what.equals("GET /watch")) return new JSONObject().putOpt("now", VideoScreen.now()).toString();
+        if (what.equals("GET /movies")) return movies();
+        if (what.equals("DELETE /movies")) {
+            File f = Videos.byId(context, String.valueOf(asked.get("id")));
+            if (f == null) throw new Refused(404, "no such video");
+            if (!Videos.mayDelete(context, f)) throw new Refused(403, "not sent from a phone");
+            if (!f.delete()) throw new Refused(409, "can't be deleted");
+            return "{}";
+        }
+        if (what.equals("POST /watch")) {
+            final String press = asked.get("do");
+            if (press == null) {
+                File f = Videos.byId(context, String.valueOf(asked.get("id")));
+                if (f == null) throw new Refused(404, "no such video");
+                Videos.ask(context, f);
+            } else {
+                main.post(new Runnable() {
+                    @Override
+                    public void run() { VideoScreen.press(press); }
+                });
+            }
+            return "{}";
+        }
         if (what.equals("POST /open")) {
             open(asked.get("url"));
             return "{}";
@@ -510,6 +538,11 @@ final class CarServer {
         if (what.equals("PUT /videos")) {
             save(in, safeName(asked.get("name"), true), length, videoFolders(context));
             UsbLog.add("phone link: a video came, " + (length >> 10) + " KB");
+            return "{}";
+        }
+        if (what.equals("PUT /movies")) {
+            save(in, safeName(asked.get("name"), true), length, movieFolders(context));
+            UsbLog.add("phone link: a video to watch came, " + (length >> 10) + " KB");
             return "{}";
         }
         if (what.equals("PUT /songs")) {
@@ -864,6 +897,24 @@ final class CarServer {
     static File[] folders(Context c) { return own(c, "From iPhone"); }
 
     static File[] videoFolders(Context c) { return own(c, "Videos from iPhone"); }
+
+    /** Videos from the phone to watch. The idle screen doesn't look here. */
+    static File[] movieFolders(Context c) { return own(c, "Movies from iPhone"); }
+
+    private String movies() throws Exception {
+        JSONArray all = new JSONArray();
+        for (File f : Videos.all(context)) {
+            all.put(new JSONObject().put("id", Videos.id(f)).put("name", Videos.title(f)).put("size", f.length()).put("mine", Videos.mayDelete(context, f)));
+        }
+        long free = 0;
+        File[] own = movieFolders(context);
+        // Where the next video would go: the stick is last.
+        for (int i = own.length - 1; i >= 0 && free == 0; i--) {
+            own[i].mkdirs();
+            if (own[i].canWrite()) free = Math.max(0, own[i].getUsableSpace() - KEEP_FREE);
+        }
+        return new JSONObject().put("free", free).put("videos", all).putOpt("now", VideoScreen.now()).toString();
+    }
 
     private static File[] own(Context c, String name) {
         File[] own = c.getExternalFilesDirs(null);

@@ -45,7 +45,7 @@ final class BtLink {
 
     private static final long COMMAND_GAP_MS = 60;
     private static final long SWITCH_TIMEOUT_MS = 2500, SWITCH_DONE_MS = 1200;
-    private static final long[] CALL_CHECKS_MS = {1000, 4000};
+    private static final long YIELD_AFTER_MS = 1500, YIELD_MS = 1200;
     private static final long CONNECT_TIMEOUT_MS = 20000;
     private static final long SEARCH_TIMEOUT_MS = 60000;
 
@@ -682,18 +682,45 @@ final class BtLink {
             caller = secondCaller = null;
             if (connected) send(RECENT, ASK_ALL);
         }
-        main.removeCallbacks(checkCall);
-        // The original app leaves its call bar on the screen when it misses the end of a call. The
-        // module's answer goes to both apps, so asking again gives it another chance to remove it.
-        if (state == NO_CALL && !alone && !demo()) for (long after : CALL_CHECKS_MS) main.postDelayed(checkCall, after);
+        main.removeCallbacks(yieldLine);
+        if (state == NO_CALL) main.postDelayed(yieldLine, YIELD_AFTER_MS);
         // Tells the rest of the unit, which mutes the radio and shows the call.
         if (alone && state <= 3) send(CALL_SHOWN, state == ACTIVE ? 3 : state == 3 ? 2 : state);
     }
 
-    private final Runnable checkCall = new Runnable() {
+    /**
+     * The original app leaves its call bar on the screen when it misses the end of a call, and it
+     * does so while this app holds a line of its own: stopping this app removed the bar. So the
+     * question is asked once more, and this line is let go while the answer comes.
+     */
+    private final Runnable yieldLine = new Runnable() {
         @Override
         public void run() {
-            if (call == NO_CALL) send(CALL, ASK_ALL);
+            if (call != NO_CALL || alone || !open || demo()) return;
+            send(CALL, ASK_ALL);
+            queue(new Runnable() {
+                @Override
+                public void run() {
+                    channel.close();
+                    SystemClock.sleep(YIELD_MS);
+                    String problem = channel.open(replies);
+                    if (problem != null) {
+                        SystemClock.sleep(YIELD_MS);
+                        problem = channel.open(replies);
+                    }
+                    final String result = problem;
+                    UsbLog.add(result == null ? "line released after the call and opened again" : "line not opened again: " + result);
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            open = result == null;
+                            error = result;
+                            if (open) refresh();
+                            changed();
+                        }
+                    });
+                }
+            });
         }
     };
 

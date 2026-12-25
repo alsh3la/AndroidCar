@@ -109,6 +109,7 @@ final class Apps {
         l.add(new App(DO + "keypad", Words.of("Calls"), new SignIcon(Signs.PHONE, 0xFF6FDC9A)));
         l.add(new App(DO + "night", Words.of("Night mode"), new SignIcon(Signs.MOON, 0xFFC39BFF)));
         l.add(new App(DO + "video", Words.of("Idle video"), new SignIcon(Signs.VIDEO, 0xFFFF7A6B)));
+        l.add(new App(DO + "watch", Words.of("Videos"), new SignIcon(Signs.VIDEO, 0xFF7CC4FF)));
         l.add(new App(DO + "wifi", Words.of("Wi-Fi settings"), new SignIcon(Signs.WIFI, 0xFF3FE0D0)));
         for (SongLibrary.Playlist p : SongLibrary.get(c).playlists()) {
             l.add(new App(LIST + p.name, p.name, new SignIcon(Signs.NOTE, 0xFFFF9F43)));

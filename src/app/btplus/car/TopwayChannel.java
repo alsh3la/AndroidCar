@@ -12,6 +12,7 @@ import java.lang.reflect.Method;
 final class TopwayChannel implements Channel {
     static final String CLASS_NAME = "android.tw.john.TWUtil";
     private static final int BLUETOOTH_CHANNEL = 8;
+    private static final String HANDLER = "BluetoothPlus";
     private static final int BAUD = 115200;
     /** Unit events to receive next to the module's own replies, the same as the original app's. */
     private static final short[] EVENTS = {513, 769, (short) 40456, (short) 40477};
@@ -56,11 +57,31 @@ final class TopwayChannel implements Channel {
             }
             if (result instanceof Integer && (Integer) result != 0) return "open returned " + result;
             type.getMethod("start").invoke(u);
-            type.getMethod("addHandler", String.class, Handler.class).invoke(u, "BluetoothPlus", replies);
+            type.getMethod("addHandler", String.class, Handler.class).invoke(u, HANDLER, replies);
             util = u;
             return null;
         } catch (Throwable t) {
             return reason(t);
+        }
+    }
+
+    @Override
+    public void close() {
+        Object u = util;
+        util = null;
+        if (u == null) return;
+        // In the order in which the original app does it.
+        try {
+            u.getClass().getMethod("removeHandler", String.class).invoke(u, HANDLER);
+        } catch (Throwable t) {
+            UsbLog.add("line handler not removed: " + reason(t));
+        }
+        for (String step : new String[]{"stop", "close"}) {
+            try {
+                u.getClass().getMethod(step).invoke(u);
+            } catch (Throwable t) {
+                UsbLog.add("line " + step + " failed: " + reason(t));
+            }
         }
     }
 

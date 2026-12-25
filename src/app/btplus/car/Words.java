@@ -399,7 +399,23 @@ final class Words {
                 "Hide the background behind icons, contacts or the music player.", "أخفِ الخلفية وراء الأيقونات أو جهات الاتصال أو مشغل الموسيقى.",
                 "Hide the background of", "إخفاء خلفية",
                 "App icons", "أيقونات التطبيقات",
-                "Music player", "مشغل الموسيقى"
+                "Music player", "مشغل الموسيقى",
+                "Video", "فيديو",
+                "Videos", "الفيديوهات",
+                "Videos wait until the call ends.", "الفيديوهات تنتظر حتى تنتهي المكالمة.",
+                "The picture is hidden while you drive. The sound goes on.", "الصورة مخفية أثناء القيادة. الصوت مستمر.",
+                "Close video", "إغلاق الفيديو",
+                "Back 10 seconds", "رجوع 10 ثوانٍ",
+                "Ahead 10 seconds", "تقديم 10 ثوانٍ",
+                "Place in the video", "الموضع في الفيديو",
+                "Pause video", "إيقاف الفيديو مؤقتًا",
+                "Play video", "تشغيل الفيديو",
+                "Play video: ", "تشغيل الفيديو: ",
+                "This unit can't play that video. Send it from Grim to convert it.", "لا يستطيع هذا الجهاز تشغيل الفيديو. أرسله من Grim لتحويله.",
+                "Reading the stick…", "جارٍ قراءة الفلاش…",
+                "Put videos on the USB stick, or send one from Grim on your iPhone.", "ضع فيديوهات على فلاش USB، أو أرسل واحدًا من Grim على الآيفون.",
+                "Delete this video?", "حذف هذا الفيديو؟",
+                "Delete: ", "حذف: "
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

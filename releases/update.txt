@@ -1,4 +1,4 @@
-21
-0.21
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.21.apk
-After a call, the original app's call bar gets a second chance to disappear.
+22
+0.22
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.22.apk
+Watch videos from the USB stick, or send one from your iPhone. The old call bar should disappear after each call.

@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -64,6 +64,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private boolean statusSign;
     private int themeShown;
     private WelcomeScreen welcome;
+    private VideoScreen video;
 
     private ArtView art;
     private TextView title, artist, album, elapsed, total;
@@ -97,7 +98,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             // The news that the unit woke up can come after this screen is back.
             greet();
             showPosition();
+            java.io.File chosen = Videos.takeAsked();
+            if (chosen != null) watch(chosen);
+            // Nobody touches the screen during a film, which isn't idle time.
+            if (video.showing()) idle.touched();
             if (Guide.takeBegan() && page != DRIVE && !bt.inCall()) {
+                video.close();
                 idle.touched();
                 welcome.hide();
                 MainActivity.this.open(DRIVE);
@@ -197,6 +203,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         clock.removeCallbacks(tick);
         idle.hide();
         welcome.hide();
+        video.close();
         bt.stopSearch();
         bt.remove(this);
         library.remove(this);
@@ -270,6 +277,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         FrameLayout screen = new FrameLayout(this);
         if (idle != null) idle.hide();
         idle = new IdleScreen(this, screen);
+        if (video != null) video.close();
+        video = new VideoScreen(this, screen, new Runnable() {
+            @Override
+            public void run() {
+                showBars();
+                idle.touched();
+                // The driving screen reads the speed too.
+                if (!video.showing()) Speed.listen(MainActivity.this, page == DRIVE);
+            }
+        });
         if (welcome != null) welcome.hide();
         welcome = new WelcomeScreen(this, screen, new Runnable() {
             @Override
@@ -292,6 +309,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         pageBeforeCall = -1;
         wantsSound = target == MUSIC || target == DRIVE || target == HOME;
         if (target == DRIVE) pageBeforeDrive = page;
+        if (target == VIDEOS && page != VIDEOS) pageBeforeVideos = page;
         go(target);
     }
 
@@ -319,6 +337,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             idle.show();
             showBars();
             if (!idle.showing()) tell("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.");
+        } else if (id.equals(Apps.DO + "watch")) {
+            open(VIDEOS);
         } else if (id.equals(Apps.DO + "wifi")) {
             startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
         } else {
@@ -346,7 +366,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     @Override
     public void onBackPressed() {
-        if (page == DRIVE) go(pageBeforeDrive);
+        if (video.showing()) video.close();
+        else if (page == DRIVE) go(pageBeforeDrive);
+        else if (page == VIDEOS) go(pageBeforeVideos);
         else if (page == APPS) go(HOME);
         else if (!Apps.isHome(this)) super.onBackPressed();
         // There is nothing behind a home screen.
@@ -355,7 +377,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     /** Hides the unit's own bars on the driving screen and during a video. */
     private void showBars() {
-        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE && !idle.showing() && !welcome.showing() ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
+        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE && !idle.showing() && !welcome.showing() && !video.showing() ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
@@ -405,7 +427,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void showPage() {
         for (int i = 0; i < tabs.length; i++) {
-            boolean on = i == page || i == HOME && page == APPS;
+            boolean on = i == page || i == HOME && page == APPS || i == SONGS && page == VIDEOS;
             tabs[i].setTextColor(on ? Look.ON_ACCENT : Look.SOFT);
             if (on) pills.choose(tabs[i]);
             tabs[i].setSelected(on);
@@ -440,11 +462,32 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }
         if (page == MAP) map = new MapPage(look);
         calls = new CallsPage(look, bt);
-        songs = new SongsPage(look, root, openDrive);
+        songs = new SongsPage(look, root, openDrive, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { MainActivity.this.open(VIDEOS); }
+        });
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
                 : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view()
-                : page == MAP ? map.view() : setupPage();
+                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
+    }
+
+    private int pageBeforeVideos = SONGS;
+
+    private View videosPage() {
+        return new VideosPage(look, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { go(pageBeforeVideos); }
+        }, new VideosPage.Player() {
+            @Override
+            public void play(java.io.File f) { watch(f); }
+        }).view();
+    }
+
+    private void watch(java.io.File f) {
+        idle.touched();
+        welcome.hide();
+        video.open(f);
     }
 
     /** A new page rises a little as it appears. */
@@ -504,7 +547,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == HOME) home.update();
         else if (page == APPS) apps.update();
         else if (page == MAP) map.update();
-        else updateSetup();
+        else if (page == SETUP) updateSetup();
     }
 
     // ---- Music ---------------------------------------------------------------------------
