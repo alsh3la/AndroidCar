@@ -19,8 +19,10 @@ import java.io.File;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** The Songs page: the songs of one folder with their covers, or the picker for that folder. */
@@ -35,7 +37,7 @@ final class SongsPage {
     private String shape;
     private int shownVersion = -1;
 
-    private static final int ALL = 0, ARTISTS = 1, ALBUMS = 2;
+    private static final int ALL = 0, ARTISTS = 1, ALBUMS = 2, PLAYLISTS = 3;
     private static final int ART = 222;
 
     /** An artist or an album, with its songs in the order of the list. */
@@ -50,6 +52,7 @@ final class SongsPage {
     private String search = "";
     private TextView[] chips;
     private TextView back, again;
+    private Set<SongLibrary.Song> favorites = new HashSet<SongLibrary.Song>();
     private List<Object> rows = new ArrayList<Object>();
     private CoverSlot cover;
     private IconButton shuffle, repeat;
@@ -116,19 +119,21 @@ final class SongsPage {
         TextView b = look.button(Words.of("Choose a folder"), true);
         b.setOnClickListener(pick);
         c.addView(b, look.at(Look.WRAP, look.px(76), 28, 0, 0));
+        c.addView(look.text(Words.of("A stick prepared on a computer, with a folder called Bluetooth+, is used by itself."),
+                20, Look.SOFT, false), look.wide(28));
         root.addView(c, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
     }
 
     private void buildList() {
         LinearLayout left = look.column();
         LinearLayout top = look.row();
-        String[] names = {"All", "Artists", "Albums"};
-        chips = new TextView[3];
-        for (int i = 0; i < 3; i++) {
+        String[] names = {"All", "Artists", "Albums", "Playlists"};
+        chips = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
             final int which = i;
             chips[i] = look.text(Words.of(names[i]), 20, Look.SOFT, true);
             Look.center(chips[i]);
-            chips[i].setPadding(look.px(16), 0, look.px(16), 0);
+            chips[i].setPadding(look.px(14), 0, look.px(14), 0);
             chips[i].setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -173,7 +178,6 @@ final class SongsPage {
         TextView change = look.button(Words.of("Folder"), false);
         change.setPadding(look.px(18), 0, look.px(18), 0);
         change.setOnClickListener(pick);
-        top.addView(change, look.at(Look.WRAP, look.px(60), 0, 10, 0));
         left.addView(top, look.wide(0));
 
         LinearLayout under = look.row();
@@ -195,6 +199,7 @@ final class SongsPage {
             public void onClick(View v) { library.read(); }
         });
         under.addView(again, look.at(Look.WRAP, look.px(56), 0, 14, 0));
+        under.addView(change, look.at(Look.WRAP, look.px(56), 0, 14, 0));
         left.addView(under, look.wide(8));
         list = new ListView(look.context);
         list.setDivider(null);
@@ -286,14 +291,15 @@ final class SongsPage {
             shownVersion = library.version();
             songs = library.songs();
             fill();
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < chips.length; i++) {
                 chips[i].setTextColor(i == mode ? Look.ON_ACCENT : Look.SOFT);
                 chips[i].setBackground(look.round(i == mode ? look.accent : Look.PANEL, 30));
             }
             back.setVisibility(group == null ? View.GONE : View.VISIBLE);
             note.setText(songs.isEmpty() ? library.scanning() ? Words.of("Looking for songs…")
                     : !library.found() ? Words.of("This folder can't be read. Is the USB stick in? Tap Refresh once it is.")
-                    : Words.of("No songs in this folder.") : rows.isEmpty() ? Words.of("Nothing matches.")
+                    : Words.of("No songs in this folder.") : rows.isEmpty() ? search.isEmpty() && mode == PLAYLISTS && group == null
+                    ? Words.of("No playlists yet. Tap a star, or make lists on a computer.") : Words.of("Nothing matches.")
                     : group != null ? group : library.folder().getName() + "    " + count(songs.size()));
             adapter.notifyDataSetChanged();
         } else if (moved) {
@@ -325,6 +331,11 @@ final class SongsPage {
     private void fill() {
         rows = new ArrayList<Object>();
         String words = SongLibrary.letters(search);
+        favorites = new HashSet<SongLibrary.Song>(library.favorites());
+        if (mode == PLAYLISTS) {
+            fillLists(words);
+            return;
+        }
         Map<String, Group> groups = new TreeMap<String, Group>(Collator.getInstance());
         for (SongLibrary.Song s : songs) {
             if (!words.isEmpty() && !s.words().contains(words)) continue;
@@ -343,6 +354,29 @@ final class SongsPage {
             }
         }
         rows.addAll(groups.values());
+    }
+
+    /** The favorites come first. Songs keep the order of their list. */
+    private void fillLists(String words) {
+        List<Group> all = new ArrayList<Group>();
+        Group stars = new Group();
+        stars.name = Words.of("Favorites");
+        stars.songs.addAll(library.favorites());
+        if (!stars.songs.isEmpty()) all.add(stars);
+        for (SongLibrary.Playlist l : library.playlists()) {
+            Group g = new Group();
+            g.name = l.name;
+            g.songs.addAll(l.songs);
+            all.add(g);
+        }
+        for (Group g : all) {
+            if (group == null) {
+                if (SongLibrary.letters(g.name).contains(words)) rows.add(g);
+            } else if (g.name.equals(group)) {
+                for (SongLibrary.Song s : g.songs) if (s.words().contains(words)) rows.add(s);
+                return;
+            }
+        }
     }
 
     /** The songs of a row's list, to play on from there. */
@@ -378,7 +412,7 @@ final class SongsPage {
             LinearLayout frame = (LinearLayout) old;
             if (frame == null) {
                 LinearLayout r = look.row();
-                r.setPadding(look.px(8), look.px(8), look.px(18), look.px(8));
+                r.setPaddingRelative(look.px(8), look.px(8), look.px(6), look.px(8));
                 r.setBackground(look.round(Look.PANEL, 14));
                 r.addView(new ArtView(look.context), look.at(look.px(72), look.px(72), 0, 0, 18));
                 LinearLayout words = look.column();
@@ -388,6 +422,9 @@ final class SongsPage {
                 words.addView(name, look.wide(0));
                 words.addView(under, look.wide(0));
                 r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+                TextView star = look.text("", 34, look.accent, false);
+                Look.center(star);
+                r.addView(star, look.at(look.px(64), look.px(64), 0, 6, 0));
                 // The row sits in a frame, because a list drops its rows' own margins.
                 frame = look.column();
                 frame.setPadding(0, 0, 0, look.px(8));
@@ -406,6 +443,15 @@ final class SongsPage {
                 small.setSong(s.title + s.artist, look.accent);
                 show(small, s, look.px(72), false);
             }
+            TextView star = (TextView) r.getChildAt(2);
+            star.setVisibility(g == null ? View.VISIBLE : View.GONE);
+            final boolean favorite = favorites.contains(s);
+            star.setText(favorite ? "\u2605" : "\u2606");
+            star.setContentDescription(Words.of(favorite ? "Remove from favorites: " : "Add to favorites: ") + s.title);
+            star.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { library.setFavorite(s, !favorite); }
+            });
             r.setContentDescription(g == null ? Words.of("Play ") + s.title : g.name);
             r.setOnClickListener(new View.OnClickListener() {
                 @Override

@@ -1,4 +1,4 @@
-7
-0.7
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.7.apk
-Driving screen, song search, favorites, night mode, widget and optional Arabic.
+8
+0.8
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.8.apk
+Lyrics, playlists, favorite songs, dark themes, idle video and a PC tool for the USB stick.

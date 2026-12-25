@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -23,6 +24,7 @@ final class DrivePage {
     private final ProgressLine progress;
     private final CoverSlot cover;
     private final Look look;
+    private final LyricsBox lyrics;
 
     DrivePage(final Look look, View background, View.OnClickListener close) {
         this.look = look;
@@ -32,7 +34,10 @@ final class DrivePage {
         ArtView art = new ArtView(context);
         art.tint(background);
         cover = new CoverSlot(context, art, look.px(ART), look.accent);
-        root.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 36));
+        FrameLayout frame = new FrameLayout(context);
+        frame.addView(art, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
+        lyrics = new LyricsBox(look, frame, false);
+        root.addView(frame, look.at(look.px(ART), look.px(ART), 0, 0, 36));
 
         LinearLayout side = look.column();
         LinearLayout top = look.row();
@@ -99,7 +104,9 @@ final class DrivePage {
         Look.put(artist, song == null ? null : NowPlaying.artist(context));
         boolean on = NowPlaying.playing(context);
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);
-        cover.show(song, NowPlaying.artist(context), NowPlaying.file(context));
+        SongLibrary.Song file = NowPlaying.file(context);
+        cover.show(song, NowPlaying.artist(context), file);
+        lyrics.follow(file != null || song == null ? file : SongLibrary.get(context).match(song, NowPlaying.artist(context)));
         progress.setSeeker(!NowPlaying.isFile(context) ? null : new ProgressLine.Seeker() {
             @Override
             public void onSeek(float part) {
@@ -110,10 +117,14 @@ final class DrivePage {
         tick();
     }
 
+    static String clock(Context c) {
+        return new SimpleDateFormat(DateFormat.is24HourFormat(c) ? "HH:mm" : "h:mm", Locale.ENGLISH).format(new Date());
+    }
+
     /** Called every second. */
     void tick() {
         Date now = new Date();
-        time.setText(new SimpleDateFormat(DateFormat.is24HourFormat(context) ? "HH:mm" : "h:mm", Locale.ENGLISH).format(now));
+        time.setText(clock(context));
         date.setText(new SimpleDateFormat("EEEE d MMMM", Words.arabic() ? new Locale("ar") : Locale.ENGLISH).format(now));
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;

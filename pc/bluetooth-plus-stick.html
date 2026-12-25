@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluetooth+ Stick</title>
+<style>
+:root { --bg:#0E1217; --panel:#19202A; --raised:#263140; --text:#F1F4F7; --soft:#A3AFBC; --accent:#7CC4FF; --bad:#FF7A6B; color-scheme:dark; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 "Segoe UI",system-ui,sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; padding:16px 28px; border-bottom:1px solid var(--raised); }
+h1 { font-size:20px; margin:0; font-weight:600; }
+#where { color:var(--soft); flex:1; min-width:180px; overflow-wrap:anywhere; }
+button, .file { font:inherit; font-weight:600; color:var(--text); background:var(--raised); border:0; border-radius:10px; padding:9px 16px; cursor:pointer; display:inline-block; }
+button:hover, .file:hover { filter:brightness(1.18); }
+button.main, .file.main { background:var(--accent); color:#0E1217; }
+button.quiet { background:none; color:var(--soft); padding:6px 10px; }
+button:disabled { opacity:.4; cursor:default; }
+:focus-visible, .file:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+.file input { position:absolute; opacity:0; width:1px; height:1px; }
+main { max-width:1180px; margin:0 auto; padding:24px 28px 90px; }
+nav { display:flex; gap:6px; margin-bottom:22px; flex-wrap:wrap; }
+nav button { background:none; color:var(--soft); border-radius:30px; }
+nav button[aria-selected=true] { background:var(--accent); color:#0E1217; }
+.bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+.bar input[type=search] { flex:1; min-width:180px; }
+input[type=text], input[type=search] { font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--raised); border-radius:10px; padding:9px 13px; width:100%; }
+p { margin:0 0 14px; color:var(--soft); max-width:70ch; }
+.rows { list-style:none; margin:0; padding:0; }
+.rows li { display:flex; gap:12px; align-items:center; background:var(--panel); border-radius:10px; padding:8px 10px 8px 16px; margin-bottom:6px; }
+.rows li > div { flex:1; min-width:0; }
+.rows b, .rows small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; unicode-bidi:plaintext; text-align:left; }
+.rows small { color:var(--soft); }
+.tag { color:var(--accent); font-size:13px; white-space:nowrap; }
+.star { font-size:22px; line-height:1; color:var(--accent); background:none; padding:6px 8px; }
+.split { display:grid; grid-template-columns:minmax(0,270px) minmax(0,1fr) minmax(0,1fr); gap:24px; }
+.split h2 { font-size:17px; margin:0 0 12px; font-weight:600; }
+#listNames button { display:block; width:100%; text-align:left; background:var(--panel); margin-bottom:6px; overflow-wrap:anywhere; }
+#listNames button[aria-current=true] { outline:2px solid var(--accent); }
+.scroll { max-height:62vh; overflow:auto; }
+.theme { display:grid; grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:32px; }
+.theme label { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.theme label > span { width:120px; color:var(--soft); }
+.theme input[type=color] { width:56px; height:36px; padding:0; border:0; background:none; }
+#preview { aspect-ratio:1024/600; border-radius:12px; padding:3.5%; display:grid; grid-template-columns:42% 1fr; gap:5%; align-items:center; background-size:cover; background-position:center; box-shadow:0 0 0 1px var(--raised); }
+#preview .art { aspect-ratio:1; background:linear-gradient(140deg,#8b3a2e,#e0a458); }
+#preview strong { font-size:clamp(18px,2.6vw,32px); display:block; }
+#preview .line { height:6px; border-radius:6px; margin:16px 0; }
+#preview .keys { display:flex; gap:12px; align-items:center; }
+#preview .keys span { display:grid; place-items:center; border-radius:50%; width:48px; height:48px; }
+#preview .keys span:nth-child(2) { width:62px; height:62px; color:#0E1217; }
+#status { position:fixed; left:0; right:0; bottom:0; background:var(--raised); padding:13px 28px; }
+#status.bad { color:var(--bad); }
+.drop { outline:3px dashed var(--accent); outline-offset:-10px; }
+#welcome { max-width:620px; margin:8vh auto; }
+#welcome h2 { font-size:30px; margin:0 0 12px; text-wrap:balance; }
+@media (max-width:900px) { .split, .theme { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bluetooth+ Stick</h1>
+  <span id="where">No stick chosen</span>
+  <button id="choose" class="main">Choose USB stick</button>
+</header>
+
+<section id="welcome">
+  <h2>Prepare the stick here, then just plug it in</h2>
+  <p>Choose your USB stick. This page makes a folder called <b>Bluetooth+</b> on it for your songs, playlists, themes and idle videos. The app in the car uses that folder by itself.</p>
+  <p>Everything stays on this computer and the stick. Nothing is uploaded, and other files on the stick are left alone.</p>
+  <p id="unsupported" hidden style="color:var(--bad)">This browser can't write to a USB stick. Please open this file in Microsoft Edge or Google Chrome.</p>
+</section>
+
+<main id="app" hidden>
+  <nav role="tablist">
+    <button role="tab" data-tab="songs">Songs</button>
+    <button role="tab" data-tab="playlists">Playlists</button>
+    <button role="tab" data-tab="themes">Themes</button>
+    <button role="tab" data-tab="videos">Idle videos</button>
+  </nav>
+
+  <section id="songs">
+    <div class="bar">
+      <label class="file main">Add songs<input type="file" id="addSongs" multiple accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.lrc"></label>
+      <button id="addFolder">Add a folder</button>
+      <input type="search" id="findSongs" placeholder="Search songs" aria-label="Search songs">
+    </div>
+    <p>You can also drag files or folders onto this page. A star adds a song to Favorites in the car.</p>
+    <ul class="rows" id="songRows"></ul>
+  </section>
+
+  <section id="playlists">
+    <div class="split">
+      <div class="lists"><h2>Playlists</h2><div id="listNames"></div><button id="newList" class="main">New playlist</button></div>
+      <div><h2 id="listTitle"></h2>
+        <div class="bar" id="listTools"><button id="renameList">Rename</button><button id="deleteList" class="quiet">Delete playlist</button></div>
+        <ul class="rows scroll" id="listRows"></ul></div>
+      <div id="listAdd"><h2>Add songs</h2>
+        <div class="bar"><input type="search" id="findAdd" placeholder="Search songs" aria-label="Search songs to add"></div>
+        <ul class="rows scroll" id="addRows"></ul></div>
+    </div>
+  </section>
+
+  <section id="themes">
+    <div class="theme">
+      <form id="themeForm">
+        <label><span>Name</span><input type="text" id="tName" value="My theme" maxlength="30"></label>
+        <label><span>Background</span><input type="color" id="tBackground" value="#0e1217"></label>
+        <label><span>Panels</span><input type="color" id="tPanel" value="#19202a"></label>
+        <label><span>Buttons</span><input type="color" id="tRaised" value="#263140"></label>
+        <label><span>Accent</span><input type="color" id="tAccent" value="#ff5a9a"></label>
+        <label><span>Text</span><input type="color" id="tText" value="#f1f4f7"></label>
+        <label><span>Soft text</span><input type="color" id="tSoft" value="#a3afbc"></label>
+        <label><span>Corners</span><input type="range" id="tCorners" min="0" max="2" step="0.1" value="1"></label>
+        <label><input type="checkbox" id="tCover" checked> Background follows the cover</label>
+        <div class="bar"><label class="file">Background picture<input type="file" id="tPicture" accept="image/jpeg,image/png"></label><button type="button" class="quiet" id="noPicture" hidden>Remove picture</button></div>
+        <button class="main">Save theme</button>
+      </form>
+      <div>
+        <div id="preview"><div class="art"></div><div><strong>Song title</strong><span class="who">Artist</span><div class="line"></div><div class="keys"><span>&#9198;&#xFE0E;</span><span>&#9654;&#xFE0E;</span><span>&#9197;&#xFE0E;</span></div></div></div>
+        <p style="margin-top:12px">Themes stay dark: a background that is too bright is darkened, here and in the car.</p>
+        <ul class="rows" id="themeRows"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="videos">
+    <div class="bar"><label class="file main">Add MP4 videos<input type="file" id="addVideos" multiple accept="video/mp4,.mp4,.m4v"></label></div>
+    <p>These play without sound when the screen isn't touched. Turn it on in the car under Setup, Idle video. H.264 video up to 1920 x 1080 is the safest choice.</p>
+    <ul class="rows" id="videoRows"></ul>
+  </section>
+</main>
+<div id="status" role="status" hidden></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const AUDIO = /\.(mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i, BESIDE = /(\.lrc|^(cover|folder)\.(jpe?g|png))$/i;
+const FAVORITES = 'Favorites', FAT_LIMIT = 4294967295;
+let base, dirs = {}, songs = [], lists = [], themes = [], videos = [], current = null, picture = null, pictureUrl = null;
+
+// ---- Small helpers ------------------------------------------------------------------------
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+let statusTimer;
+function say(words, bad = false, stay = false) {
+  $('status').textContent = words;
+  $('status').className = bad ? 'bad' : '';
+  $('status').hidden = false;
+  clearTimeout(statusTimer);
+  if (!stay) statusTimer = setTimeout(() => { $('status').hidden = true; }, bad ? 9000 : 3500);
+}
+/** Runs one job at a time, so that two saves never mix. */
+let queue = Promise.resolve();
+function job(work) {
+  queue = queue.then(work).catch(e => {
+    console.error(e);
+    say(e.name === 'QuotaExceededError' ? 'The stick is full.' : e.name === 'NotFoundError' ? 'The stick was removed. Plug it in and choose it again.' : 'That didn\'t work: ' + e.message, true);
+  });
+  return queue;
+}
+const button = (words, click, props = {}) => el('button', {type: 'button', textContent: words, onclick: click, ...props});
+/** A name that a FAT32 stick accepts. */
+const safe = name => name.normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').trim().slice(0, 120) || 'Untitled';
+const bare = name => name.replace(/\.[^.]*$/, '');
+const plain = s => (s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+async function write(dir, name, data) {
+  const w = await (await dir.getFileHandle(name, {create: true})).createWritable();
+  try { await w.write(data); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+}
+async function sizeOf(dir, name) {
+  try { return (await (await dir.getFileHandle(name)).getFile()).size; } catch { return -1; }
+}
+/** Copies a file, unless it is there already. Never replaces another file of that name. */
+async function copy(dir, file) {
+  if (file.size > FAT_LIMIT) throw new Error(file.name + ' is over 4 GB, which a FAT32 stick can\'t hold.');
+  const dot = file.name.lastIndexOf('.'), stem = safe(dot > 0 ? file.name.slice(0, dot) : file.name), end = dot > 0 ? file.name.slice(dot) : '';
+  for (let i = 1; ; i++) {
+    const name = stem + (i > 1 ? ` (${i})` : '') + end, size = await sizeOf(dir, name);
+    if (size === file.size) return {name, fresh: false};
+    if (size < 0) { await write(dir, name, file); return {name, fresh: true}; }
+  }
+}
+
+// ---- The stick ----------------------------------------------------------------------------
+
+$('choose').onclick = async () => {
+  let root;
+  try {
+    root = await window.showDirectoryPicker({mode: 'readwrite', id: 'stick'});
+  } catch (e) {
+    if (e.name !== 'AbortError') say(e.message, true);
+    return;
+  }
+  await use(root);
+};
+
+function use(root) {
+  return job(async () => {
+    say('Reading the stick…', false, true);
+    base = root.name === 'Bluetooth+' ? root : await root.getDirectoryHandle('Bluetooth+', {create: true});
+    for (const d of ['Music', 'Playlists', 'Themes', 'Videos']) dirs[d] = await base.getDirectoryHandle(d, {create: true});
+    $('where').textContent = 'Using ' + (root === base ? 'Bluetooth+' : (root.name || 'the stick').replace(/^\\$/, 'the stick') + ' › Bluetooth+');
+    $('choose').textContent = 'Choose another';
+    $('choose').className = '';
+    $('welcome').hidden = true;
+    $('app').hidden = false;
+    await readAll();
+    const n = lists.filter(l => l.name !== FAVORITES).length;
+    say(`Ready: ${songs.length} ${songs.length === 1 ? 'song' : 'songs'}, ${n} ${n === 1 ? 'playlist' : 'playlists'}`);
+  });
+}
+
+async function readAll() {
+  songs = [];
+  await walk(dirs.Music, '');
+  songs.sort(byTitle);
+  lists = [];
+  for await (const h of dirs.Playlists.values()) {
+    if (h.kind !== 'file' || !/\.m3u8?$/i.test(h.name)) continue;
+    const text = await (await h.getFile()).text(), l = {name: bare(h.name), file: h.name, songs: []};
+    for (const line of text.split(/[\r\n]+/)) {
+      const path = line.trim().replace(/\\/g, '/').normalize('NFC').toLowerCase();
+      if (!path || path.startsWith('#')) continue;
+      const s = songs.find(x => path.endsWith('music/' + x.path.normalize('NFC').toLowerCase()));
+      if (s) l.songs.push(s);
+    }
+    lists.push(l);
+  }
+  lists.sort(byName);
+  if (!current || !lists.includes(current)) current = lists.find(l => l.name !== FAVORITES) || null;
+  themes = [];
+  for await (const h of dirs.Themes.values()) if (h.kind === 'file' && /\.theme$/i.test(h.name)) themes.push({name: bare(h.name), file: h.name});
+  themes.sort(byName);
+  videos = [];
+  for await (const h of dirs.Videos.values()) if (h.kind === 'file' && /\.(mp4|m4v)$/i.test(h.name)) videos.push({name: h.name, size: (await h.getFile()).size});
+  videos.sort(byName);
+  draw();
+}
+
+const byTitle = (a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path);
+
+async function walk(dir, path) {
+  for await (const h of dir.values()) {
+    if (h.name.startsWith('.')) continue;
+    if (h.kind === 'directory') await walk(h, path + h.name + '/');
+    else if (AUDIO.test(h.name)) songs.push(await song(dir, h, path + h.name));
+  }
+}
+
+async function song(dir, handle, path) {
+  const stem = bare(handle.name), dash = stem.indexOf(' - ');
+  const s = {path, dir, file: handle.name, title: dash > 0 ? stem.slice(dash + 3) : stem, artist: dash > 0 ? stem.slice(0, dash) : '', lyrics: false};
+  if (/\.mp3$/i.test(handle.name)) {
+    try { Object.assign(s, await tags(await handle.getFile())); } catch { /* The file name stands in. */ }
+  }
+  return s;
+}
+
+/** Title, artist and whether there are lyrics, from the ID3 tag of an MP3. */
+async function tags(file) {
+  const bytes = async (from, n) => new Uint8Array(await file.slice(from, from + n).arrayBuffer());
+  const head = await bytes(0, 10), found = {};
+  if (String.fromCharCode(...head.slice(0, 3)) !== 'ID3' || head[3] < 3) return found;
+  const safeInt = b => b[0] << 21 | b[1] << 14 | b[2] << 7 | b[3], int = b => (b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) >>> 0;
+  const size = head[3] === 4 ? safeInt : int, end = 10 + safeInt(head.slice(6));
+  let at = 10;
+  if (head[5] & 0x40) { const n = size(await bytes(10, 4)); at += head[3] === 4 ? n : n + 4; }
+  while (at + 10 < end) {
+    const h = await bytes(at, 10), id = String.fromCharCode(...h.slice(0, 4)), n = size(h.slice(4));
+    if (!/^[A-Z0-9]{4}$/.test(id) || !n) break;
+    if (id === 'TIT2' || id === 'TPE1') {
+      const d = await bytes(at + 10, Math.min(n, 2000)), kind = d[0];
+      let t = new TextDecoder(kind === 3 ? 'utf-8' : kind === 2 ? 'utf-16be' : kind === 1 ? (d[1] === 0xFE ? 'utf-16be' : 'utf-16le') : 'windows-1252').decode(d.slice(1));
+      t = t.replace(/^\uFEFF/, '').split('\0')[0].trim();
+      if (t) found[id === 'TIT2' ? 'title' : 'artist'] = t;
+    }
+    if (id === 'USLT' || id === 'SYLT') found.lyrics = true;
+    at += 10 + n;
+  }
+  return found;
+}
+
+// ---- Drawing ------------------------------------------------------------------------------
+
+const TABS = ['songs', 'playlists', 'themes', 'videos'];
+let tab = 'songs';
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => { tab = b.dataset.tab; draw(); };
+
+function draw() {
+  for (const t of TABS) $(t).hidden = t !== tab;
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  ({songs: drawSongs, playlists: drawLists, themes: drawThemes, videos: drawVideos})[tab]();
+}
+const words = s => el('div', {}, el('b', {textContent: s.title, dir: 'auto'}), el('small', {textContent: s.artist || s.path, dir: 'auto'}));
+const matching = text => { const f = plain(text); return songs.filter(s => plain(s.title + ' ' + s.artist + ' ' + s.path).includes(f)); };
+const none = text => el('p', {textContent: text});
+
+function drawSongs() {
+  const hits = matching($('findSongs').value), stars = lists.find(l => l.name === FAVORITES);
+  $('songRows').replaceChildren(...hits.map(s => {
+    const on = !!stars && stars.songs.includes(s);
+    return el('li', {}, words(s), ...(s.lyrics ? [el('span', {className: 'tag', textContent: 'Lyrics'})] : []),
+      button(on ? '★' : '☆', () => star(s), {className: 'star', ariaLabel: (on ? 'Remove from favorites: ' : 'Add to favorites: ') + s.title}),
+      button('Delete', () => deleteSong(s), {className: 'quiet'}));
+  }));
+  if (!hits.length) $('songRows').append(none(songs.length ? 'Nothing matches.' : 'No songs on the stick yet.'));
+}
+$('findSongs').oninput = drawSongs;
+
+function star(s) {
+  job(async () => {
+    let l = lists.find(x => x.name === FAVORITES);
+    if (!l) lists.push(l = {name: FAVORITES, file: FAVORITES + '.m3u8', songs: []});
+    if (l.songs.includes(s)) l.songs = l.songs.filter(x => x !== s); else l.songs.push(s);
+    await saveList(l);
+    draw();
+  });
+}
+
+function deleteSong(s) {
+  if (!confirm(`Delete "${s.title}" from the stick? This can't be undone.`)) return;
+  job(async () => {
+    await s.dir.removeEntry(s.file);
+    songs = songs.filter(x => x !== s);
+    for (const l of lists) if (l.songs.includes(s)) { l.songs = l.songs.filter(x => x !== s); await saveList(l); }
+    draw();
+    say('Deleted from the stick.');
+  });
+}
+
+// ---- Adding songs -------------------------------------------------------------------------
+
+$('addSongs').onchange = e => { addFiles([...e.target.files].map(file => ({file, path: []}))); e.target.value = ''; };
+$('addFolder').onclick = async () => {
+  let dir;
+  try { dir = await window.showDirectoryPicker({id: 'music'}); } catch { return; }
+  const found = [];
+  await gather(dir, [dir.name], found);
+  addFiles(found);
+};
+
+async function gather(dir, path, into) {
+  for await (const h of dir.values()) {
+    if (h.name.startsWith('.')) continue;
+    if (h.kind === 'directory') await gather(h, [...path, h.name], into);
+    else if (AUDIO.test(h.name) || BESIDE.test(h.name)) into.push({file: await h.getFile(), path});
+  }
+}
+
+function addFiles(items) {
+  const wanted = items.filter(i => AUDIO.test(i.file.name) || BESIDE.test(i.file.name));
+  if (!wanted.length) { say('No songs found there.', true); return; }
+  job(async () => {
+    let done = 0, fresh = 0;
+    try {
+      for (const {file, path} of wanted) {
+        say(`Copying ${++done} of ${wanted.length}: ${file.name}`, false, true);
+        let dir = dirs.Music;
+        for (const p of path) dir = await dir.getDirectoryHandle(safe(p), {create: true});
+        const c = await copy(dir, file);
+        if (c.fresh && AUDIO.test(c.name)) fresh++;
+      }
+    } finally {
+      await readAll();
+    }
+    say(fresh ? `Added ${fresh} ${fresh === 1 ? 'song' : 'songs'}.` : 'Those songs are on the stick already.');
+  });
+}
+
+addEventListener('dragover', e => { e.preventDefault(); if (base) document.body.classList.add('drop'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+addEventListener('drop', async e => {
+  e.preventDefault();
+  document.body.classList.remove('drop');
+  if (!base) { say('Choose the USB stick first.', true); return; }
+  const handles = await Promise.all([...e.dataTransfer.items].filter(i => i.kind === 'file').map(i => i.getAsFileSystemHandle()));
+  const found = [], films = [];
+  for (const h of handles) {
+    if (h.kind === 'directory') await gather(h, [h.name], found);
+    else if (/\.(mp4|m4v)$/i.test(h.name)) films.push(await h.getFile());
+    else found.push({file: await h.getFile(), path: []});
+  }
+  if (films.length) addFilms(films);
+  if (found.length || !films.length) addFiles(found);
+});
+
+// ---- Playlists ----------------------------------------------------------------------------
+
+async function saveList(l) {
+  // The path starts at the playlist's own folder, so it is right on any drive letter.
+  const text = '#EXTM3U\r\n' + l.songs.map(s => `#EXTINF:-1,${(s.artist ? s.artist + ' - ' : '') + s.title}\r\n../Music/${s.path}\r\n`).join('');
+  await write(dirs.Playlists, l.file, text);
+}
+
+function askName(words, old) {
+  const name = prompt(words, old || '');
+  if (!name || !name.trim() || name.trim() === old) return null;
+  const s = safe(name);
+  if (lists.some(l => l.name.toLowerCase() === s.toLowerCase() && l.name !== old) || s.toLowerCase() === 'favorites') { say('There is already a list with that name.', true); return null; }
+  return s;
+}
+
+$('newList').onclick = () => {
+  const name = askName('Name of the playlist');
+  if (!name) return;
+  job(async () => {
+    const l = {name, file: name + '.m3u8', songs: []};
+    await saveList(l);
+    lists.push(l);
+    lists.sort(byName);
+    current = l;
+    draw();
+  });
+};
+$('renameList').onclick = () => {
+  const l = current, name = askName('New name', l.name);
+  if (!name) return;
+  job(async () => {
+    const old = l.file;
+    l.name = name;
+    l.file = name + '.m3u8';
+    await saveList(l);
+    if (old.toLowerCase() !== l.file.toLowerCase()) await dirs.Playlists.removeEntry(old);
+    lists.sort(byName);
+    draw();
+  });
+};
+$('deleteList').onclick = () => {
+  const l = current;
+  if (!confirm(`Delete the playlist "${l.name}"? The songs stay on the stick.`)) return;
+  job(async () => {
+    await dirs.Playlists.removeEntry(l.file);
+    lists = lists.filter(x => x !== l);
+    current = null;
+    draw();
+  });
+};
+
+function change(edit) {
+  const l = current;
+  job(async () => { edit(l); await saveList(l); draw(); });
+}
+
+function drawLists() {
+  $('listNames').replaceChildren(...lists.map(l => button(`${l.name === FAVORITES ? '★ ' : ''}${l.name} (${l.songs.length})`, () => { current = l; draw(); }, {ariaCurrent: String(l === current)})));
+  $('listTitle').textContent = current ? current.name : lists.length ? 'Choose a playlist' : 'No playlists yet';
+  $('listTools').hidden = !current || current.name === FAVORITES;
+  $('listAdd').hidden = !current;
+  const rows = !current ? [] : current.songs.map((s, i) => el('li', {}, words(s),
+    button('↑', () => change(l => l.songs.splice(i - 1, 0, ...l.songs.splice(i, 1))), {className: 'quiet', disabled: !i, ariaLabel: 'Move up: ' + s.title}),
+    button('↓', () => change(l => l.songs.splice(i + 1, 0, ...l.songs.splice(i, 1))), {className: 'quiet', disabled: i === current.songs.length - 1, ariaLabel: 'Move down: ' + s.title}),
+    button('✕', () => change(l => l.songs.splice(i, 1)), {className: 'quiet', ariaLabel: 'Take out: ' + s.title})));
+  const top = $('listRows').scrollTop;
+  $('listRows').replaceChildren(...(current && !rows.length ? [none('Empty. Add songs from the right.')] : rows));
+  $('listRows').scrollTop = top;
+  drawAdd();
+}
+function drawAdd() {
+  const top = $('addRows').scrollTop;
+  $('addRows').replaceChildren(...(current ? matching($('findAdd').value).filter(s => !current.songs.includes(s)) : []).map(s =>
+    el('li', {}, words(s), button('Add', () => change(l => l.songs.push(s)), {ariaLabel: 'Add: ' + s.title}))));
+  $('addRows').scrollTop = top;
+}
+$('findAdd').oninput = drawAdd;
+
+// ---- Themes -------------------------------------------------------------------------------
+
+/** The same limits as in the app, so the preview is honest. */
+function darker(hex, most) {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), top = Math.max(...c, 1), k = Math.min(1, most * 255 / top);
+  return '#' + c.map(v => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+}
+const COLORS = {background: 0.16, panel: 0.24, raised: 0.34, accent: 1, text: 1, soft: 1};
+const field = key => $('t' + key[0].toUpperCase() + key.slice(1));
+const color = key => darker(field(key).value, COLORS[key]);
+
+function drawPreview() {
+  const p = $('preview'), round = +$('tCorners').value;
+  p.style.backgroundColor = color('background');
+  p.style.backgroundImage = pictureUrl ? `linear-gradient(#000000b8,#000000b8),url(${pictureUrl})`
+    : $('tCover').checked ? `linear-gradient(135deg,#4d2017,${color('background')})` : 'none';
+  p.style.color = color('text');
+  p.querySelector('.art').style.borderRadius = '4%';
+  p.querySelector('.who').style.color = color('soft');
+  p.querySelector('.line').style.background = `linear-gradient(90deg,${color('accent')} 40%,#ffffff40 40%)`;
+  p.style.borderRadius = 12 * round + 'px';
+  p.querySelectorAll('.keys span').forEach((s, i) => { s.style.background = i === 1 ? color('accent') : color('raised'); });
+  $('noPicture').hidden = !pictureUrl;
+}
+$('themeForm').oninput = drawPreview;
+
+function setPicture(file) {
+  if (pictureUrl) URL.revokeObjectURL(pictureUrl);
+  picture = file;
+  pictureUrl = file ? URL.createObjectURL(file) : null;
+  drawPreview();
+}
+$('tPicture').onchange = e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f && f.size > 12 << 20) say('That picture is over 12 MB. Please choose a smaller one.', true);
+  else if (f) setPicture(f);
+};
+$('noPicture').onclick = () => setPicture(null);
+
+$('themeForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('tName').value.trim() || 'My theme', stem = safe(name);
+  if (themes.some(t => t.name.toLowerCase() === stem.toLowerCase()) && !confirm(`Replace the theme "${stem}"?`)) return;
+  job(async () => {
+    const lines = ['name=' + name, ...Object.keys(COLORS).map(k => `${k}=${color(k)}`), 'corners=' + $('tCorners').value, 'covercolors=' + ($('tCover').checked ? 'on' : 'off')];
+    if (picture) {
+      const file = stem + (picture.type === 'image/png' ? '.png' : '.jpg');
+      await write(dirs.Themes, file, await picture.arrayBuffer());
+      lines.push('picture=' + file);
+    }
+    await write(dirs.Themes, stem + '.theme', lines.join('\r\n') + '\r\n');
+    await readAll();
+    say('Theme saved. Choose it in the car under Setup, Theme.');
+  });
+};
+
+function editTheme(t) {
+  job(async () => {
+    const text = await (await (await dirs.Themes.getFileHandle(t.file)).getFile()).text(), v = {};
+    for (const line of text.split(/[\r\n]+/)) { const i = line.indexOf('='); if (i > 0) v[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim(); }
+    $('tName').value = v.name || t.name;
+    for (const k of Object.keys(COLORS)) if (/^#[0-9a-f]{6}$/i.test(v[k] || '')) field(k).value = v[k];
+    $('tCorners').value = v.corners || 1;
+    $('tCover').checked = !/^(off|no|false|0)$/i.test(v.covercolors || '');
+    let f = null;
+    if (v.picture) try { f = await (await dirs.Themes.getFileHandle(v.picture)).getFile(); f = new File([await f.arrayBuffer()], f.name, {type: f.type}); } catch { /* The picture is gone. */ }
+    setPicture(f);
+  });
+}
+
+function drawThemes() {
+  drawPreview();
+  $('themeRows').replaceChildren(...themes.map(t => el('li', {}, el('div', {}, el('b', {textContent: t.name})),
+    button('Edit', () => editTheme(t)),
+    button('Delete', () => {
+      if (!confirm(`Delete the theme "${t.name}"?`)) return;
+      job(async () => { await dirs.Themes.removeEntry(t.file); await readAll(); });
+    }, {className: 'quiet'}))));
+}
+
+// ---- Videos -------------------------------------------------------------------------------
+
+$('addVideos').onchange = e => { addFilms([...e.target.files]); e.target.value = ''; };
+
+/** Null when the browser can't read the video at all. */
+function measure(file) {
+  return new Promise(done => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file), end = r => { URL.revokeObjectURL(url); done(r); };
+    v.onloadedmetadata = () => end({w: v.videoWidth, h: v.videoHeight});
+    v.onerror = () => end(null);
+    setTimeout(() => end(null), 8000);
+    v.preload = 'metadata';
+    v.src = url;
+  });
+}
+
+function addFilms(files) {
+  job(async () => {
+    const doubts = [];
+    try {
+      for (const f of files) {
+        say('Copying ' + f.name, false, true);
+        const m = await measure(f);
+        if (!m || !m.w) doubts.push(f.name + ' may use a format that the car can\'t play');
+        else if (m.w * m.h > 1920 * 1088) doubts.push(`${f.name} is ${m.w} x ${m.h}, which may be too much for the car`);
+        await copy(dirs.Videos, f);
+      }
+    } finally {
+      await readAll();
+    }
+    say(doubts.length ? 'Added, but ' + doubts.join('; ') + '.' : 'Videos added.', doubts.length > 0);
+  });
+}
+
+function drawVideos() {
+  $('videoRows').replaceChildren(...videos.map(v => el('li', {}, el('div', {}, el('b', {textContent: v.name}), el('small', {textContent: (v.size / 1048576).toFixed(1) + ' MB'})),
+    button('Delete', () => {
+      if (!confirm(`Delete "${v.name}" from the stick? This can't be undone.`)) return;
+      job(async () => { await dirs.Videos.removeEntry(v.name); await readAll(); });
+    }, {className: 'quiet'}))));
+  if (!videos.length) $('videoRows').append(none('No videos yet.'));
+}
+
+if (!window.showDirectoryPicker) { $('unsupported').hidden = false; $('choose').disabled = true; }
+</script>
+</body>
+</html>

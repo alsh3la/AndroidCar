@@ -36,6 +36,10 @@ final class ArtView extends View {
 
     private void paintBackground(int color) {
         if (tinted == null) return;
+        if (!Theme.tints()) {
+            tinted.setBackground(Theme.backdrop());
+            return;
+        }
         float[] hsv = new float[3];
         Color.colorToHSV(color, hsv);
         // Dark enough for white words on any cover.
@@ -76,7 +80,7 @@ final class ArtView extends View {
         }
         invalidate();
         if (song == null) {
-            if (tinted != null) tinted.setBackgroundColor(Look.BACKGROUND);
+            if (tinted != null) tinted.setBackground(Theme.backdrop());
         } else {
             paintBackground(sleeve);
         }

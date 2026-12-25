@@ -19,26 +19,42 @@ import android.widget.TextView;
 
 /** Colors, sizes and the plain building blocks that every screen shares. */
 final class Look {
-    static final int BACKGROUND = 0xFF0E1217, PANEL = 0xFF19202A, RAISED = 0xFF263140,
-            TEXT = 0xFFF1F4F7, SOFT = 0xFFA3AFBC, ON_ACCENT = 0xFF0E1217,
+    /** The colors of the chosen theme, set each time a screen is built. */
+    static int BACKGROUND = 0xFF0E1217, PANEL = 0xFF19202A, RAISED = 0xFF263140,
+            TEXT = 0xFFF1F4F7, SOFT = 0xFFA3AFBC;
+    static final int ON_ACCENT = 0xFF0E1217,
             ANSWER = 0xFF6FDC9A, HANG_UP = 0xFFFF7A6B;
     static final int[] ACCENTS = {0xFF7CC4FF, 0xFFFF7A6B, 0xFFFFBE55, 0xFF6FDC9A};
     static final String[] ACCENT_NAMES = {"Blue", "Red", "Amber", "Green"};
+    /** The choice of color that means the theme's own one. */
+    static final int THEME_ACCENT = -1;
     static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT,
             WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     final Context context;
     final int accent;
-    private final float unit;
+    private final float unit, corners;
 
     Look(Context c) {
         context = c;
-        int choice = c.getSharedPreferences("look", Context.MODE_PRIVATE).getInt("accent", 0);
-        accent = ACCENTS[Math.max(0, Math.min(ACCENTS.length - 1, choice))];
+        Theme theme = Theme.now(c);
+        BACKGROUND = theme.background;
+        PANEL = theme.panel;
+        RAISED = theme.raised;
+        TEXT = theme.text;
+        SOFT = theme.soft;
+        corners = theme.corners;
+        int choice = accentChoice(c);
+        accent = choice == THEME_ACCENT ? theme.accent : ACCENTS[choice];
         // Sizes are drawn for 1024 x 560 and scaled to the real screen: these units often
         // report a wrong density.
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         unit = Math.min(m.widthPixels / 1024f, m.heightPixels / 560f);
+    }
+
+    static int accentChoice(Context c) {
+        int choice = c.getSharedPreferences("look", Context.MODE_PRIVATE).getInt("accent", THEME_ACCENT);
+        return choice >= 0 && choice < ACCENTS.length ? choice : THEME_ACCENT;
     }
 
     int px(float size) { return Math.round(size * unit); }
@@ -99,7 +115,7 @@ final class Look {
     RippleDrawable round(int color, float radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
-        d.setCornerRadius(radius * unit);
+        d.setCornerRadius(radius * corners * unit);
         return new RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), d, d);
     }
 

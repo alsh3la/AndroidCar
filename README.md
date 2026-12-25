@@ -6,12 +6,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.7, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.8, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.7.apk](releases/bluetooth-plus-0.7.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.8.apk](releases/bluetooth-plus-0.8.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -24,6 +24,28 @@ that plays over Bluetooth gets the cover of the file with the same title and art
 
 **Setup > Online covers** is off at first. When it is on and the files have no cover, song and
 artist names go to Apple's music search.
+
+## A stick that is ready to play
+
+Open [pc/bluetooth-plus-stick.html](pc/bluetooth-plus-stick.html) in Edge or Chrome on a computer
+and choose the USB stick. It makes this folder, which the app uses by itself:
+
+```
+Bluetooth+/
+  Music/      songs, in folders if you like
+  Playlists/  .m3u8 or .m3u files; one called Favorites gives its songs a star
+  Themes/     .theme text files, with their background pictures
+  Videos/     .mp4 files for the idle screen (Setup > Idle video, off at first)
+```
+
+A theme has a line for each part: `name`, `background`, `panel`, `raised`, `accent`, `text`, `soft`
+(colors such as `#FF5A9A`), `corners` (0 to 2), `covercolors` (on or off) and `picture`. Themes stay
+dark: colors that are too bright for a background are darkened.
+
+## Lyrics
+
+They come from a `.lrc` file beside the song or from inside it (ID3 USLT and SYLT, FLAC, M4A). Lines
+with times follow the song, also when the same song plays over Bluetooth.
 
 ## Updates
 

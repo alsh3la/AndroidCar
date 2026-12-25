@@ -6,6 +6,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,9 +15,12 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,6 +43,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private SongPlayer player;
     private CoverSlot cover;
     private DrivePage drive;
+    private LyricsBox lyrics;
+    private IdleScreen idle;
+    /** True until the finger that closed the video is lifted. */
+    private boolean swallow, swallowKey;
     private LinearLayout root, bar;
     private View dim;
     private int page = MUSIC;
@@ -77,6 +85,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             if (page == SONGS) songs.tick();
             if (page == DRIVE) drive.tick();
             showNight();
+            idle.tick();
+            showBars();
             clock.postDelayed(this, 1000);
         }
     };
@@ -124,6 +134,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     @Override
     protected void onStop() {
         clock.removeCallbacks(tick);
+        idle.hide();
         bt.stopSearch();
         bt.remove(this);
         library.remove(this);
@@ -160,7 +171,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
         root = look.column();
         root.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        root.setBackgroundColor(Look.BACKGROUND);
+        root.setBackground(Theme.backdrop());
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
         bar = look.row();
@@ -188,6 +199,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         p.topMargin = look.px(16);
         root.addView(content, p);
         FrameLayout screen = new FrameLayout(this);
+        if (idle != null) idle.hide();
+        idle = new IdleScreen(this, screen);
         screen.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
         // Takes no touches, so everything under it still works.
         dim = new View(this);
@@ -218,6 +231,37 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else super.onBackPressed();
     }
 
+    /** Hides the unit's own bars on the driving screen and during a video. */
+    private void showBars() {
+        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE && !idle.showing() ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    /** The touch that closes the video doesn't also press what is under it. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        boolean closed = idle.touched();
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) swallow = closed;
+        else swallow |= closed;
+        if (closed) showBars();
+        return swallow || super.dispatchTouchEvent(e);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        // The keys on the steering wheel change the song or the volume and leave the video on.
+        if (down && (!e.isSystem() || e.getKeyCode() == KeyEvent.KEYCODE_BACK) && idle.touched()) {
+            swallowKey = true;
+            showBars();
+        }
+        if (swallowKey) {
+            swallowKey = down;
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
     /** Dims the app at night: 0 is never, 1 is from 6 PM to 6 AM, 2 is always. */
     private void showNight() {
         int mode = prefs.getInt("night", 0), hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
@@ -241,10 +285,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }
         content.removeAllViews();
         phonesShown = null;
-        root.setBackgroundColor(Look.BACKGROUND);
+        root.setBackground(Theme.backdrop());
         bar.setVisibility(page == DRIVE ? View.GONE : View.VISIBLE);
-        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        showBars();
         ((LinearLayout.LayoutParams) content.getLayoutParams()).topMargin = look.px(page == DRIVE ? 2 : 16);
         if (page == DRIVE) {
             drive = new DrivePage(look, root, new View.OnClickListener() {
@@ -262,6 +305,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private void update() {
         if (bt.inCall() != callSeen) {
             callSeen = bt.inCall();
+            if (callSeen && idle.touched()) showBars();
             int target = callSeen ? CALLS : pageBeforeCall;
             pageBeforeCall = callSeen && page != CALLS ? page : -1;
             if (target >= 0 && target != page) {
@@ -299,7 +343,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         art.setOnClickListener(openDrive);
         art.setContentDescription(Words.of("Driving screen"));
         cover = new CoverSlot(this, art, look.px(ART), look.accent);
-        page.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 40));
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(art, new FrameLayout.LayoutParams(FILL, FILL));
+        lyrics = new LyricsBox(look, frame, true);
+        page.addView(frame, look.at(look.px(ART), look.px(ART), 0, 0, 40));
 
         LinearLayout side = look.column();
         side.setGravity(Gravity.CENTER_VERTICAL);
@@ -386,6 +433,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         Look.put(artist, line);
         Look.put(album, song ? bt.album() : null);
         cover.show(song ? bt.title() : null, bt.artist(), null);
+        lyrics.follow(song ? library.match(bt.title(), bt.artist()) : null);
 
         boolean keys = bt.connected();
         ((View) play.getParent()).setVisibility(keys ? View.VISIBLE : View.GONE);
@@ -539,12 +587,45 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         updateNote = look.text("", 20, look.accent, false);
         page.addView(updateNote, look.wide(8));
 
+        LinearLayout themes = look.row();
+        for (final Theme t : Theme.all(this)) {
+            boolean on = t.name.equals(Theme.now(this).name);
+            TextView b = look.text(Words.of(t.name), 20, t.accent, true);
+            Look.center(b);
+            b.setPadding(look.px(26), 0, look.px(26), 0);
+            // Each button wears its own theme.
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(t.background);
+            d.setCornerRadius(look.px(32));
+            d.setStroke(look.px(on ? 4 : 2), on ? t.accent : t.raised);
+            b.setBackground(d);
+            b.setSelected(on);
+            b.setContentDescription(Words.of("Theme: ") + Words.of(t.name));
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    t.choose(MainActivity.this);
+                    build();
+                    update();
+                }
+            });
+            themes.addView(b, look.at(WRAP, look.px(64), 0, 0, 12));
+        }
+        LinearLayout themeRow = look.row();
+        themeRow.addView(look.text(Words.of("Theme"), 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 28));
+        HorizontalScrollView slide = new HorizontalScrollView(this);
+        slide.setHorizontalScrollBarEnabled(false);
+        slide.addView(themes);
+        themeRow.addView(slide, new LinearLayout.LayoutParams(0, WRAP, 1));
+        page.addView(themeRow, look.wide(20));
+
         LinearLayout top = look.row();
         top.addView(look.text(Words.of("Color"), 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 28));
-        for (int i = 0; i < Look.ACCENTS.length; i++) {
+        for (int i = Look.THEME_ACCENT; i < Look.ACCENTS.length; i++) {
             final int choice = i;
-            boolean on = Look.ACCENTS[i] == look.accent;
-            TextView b = look.text(Words.of(Look.ACCENT_NAMES[i]), 20, on ? Look.ON_ACCENT : Look.ACCENTS[i], true);
+            boolean on = i == Look.accentChoice(this);
+            int color = i < 0 ? Theme.now(this).accent : Look.ACCENTS[i];
+            TextView b = look.text(Words.of(i < 0 ? "From theme" : Look.ACCENT_NAMES[i]), 20, on ? Look.ON_ACCENT : color, true);
             Look.center(b);
             b.setPadding(look.px(26), 0, look.px(26), 0);
             b.setBackground(look.round(on ? look.accent : Look.PANEL, 32));
@@ -589,6 +670,36 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         more.addView(night, look.at(WRAP, look.px(64), 0, 0, 0));
         page.addView(more, look.wide(20));
+
+        final int videos = IdleScreen.videos(this).size();
+        LinearLayout idleRow = look.row();
+        LinearLayout idleWords = look.column();
+        idleWords.addView(look.text(Words.of("Idle video"), 26, Look.TEXT, true), look.wide(0));
+        idleWords.addView(look.text(videos == 0 ? Words.of("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.")
+                : Words.of("Plays the stick's videos, without sound, when the screen isn't touched. For when you're parked.")
+                + " (" + videos + ")", 20, Look.SOFT, false), look.wide(2));
+        idleRow.addView(idleWords, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (videos > 0) {
+            idleRow.addView(action(Words.of("Show now"), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    idle.show();
+                    showBars();
+                }
+            }), look.at(WRAP, look.px(64), 0, 16, 0));
+        }
+        final TextView wait = action(idleText(), null);
+        wait.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int at = 0;
+                for (int i = 0; i < IdleScreen.MINUTES.length; i++) if (IdleScreen.MINUTES[i] == IdleScreen.minutes(MainActivity.this)) at = i;
+                IdleScreen.setMinutes(MainActivity.this, IdleScreen.MINUTES[(at + 1) % IdleScreen.MINUTES.length]);
+                wait.setText(idleText());
+            }
+        });
+        idleRow.addView(wait, look.at(WRAP, look.px(64), 0, 12, 0));
+        page.addView(idleRow, look.wide(20));
 
         LinearLayout covers = look.row();
         final TextView coversNote = look.text("", 20, Look.SOFT, false);
@@ -690,6 +801,11 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(checkReplies, look.wide(12));
         checkAccess();
         return look.scroll(page);
+    }
+
+    private String idleText() {
+        int m = IdleScreen.minutes(this);
+        return m == 0 ? Words.of("Off") : Words.of("After ") + m + Words.of(m == 1 ? " minute" : " minutes");
     }
 
     private TextView action(String words, View.OnClickListener l) {

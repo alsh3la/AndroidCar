@@ -1,6 +1,10 @@
 package app.btplus.car;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
 import android.os.Environment;
 import android.os.Handler;
@@ -8,15 +12,18 @@ import android.os.HandlerThread;
 import android.os.Looper;
 
 import java.io.File;
+import java.io.IOException;
 import java.text.Collator;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** The songs in the folder that the person picked. Used on the main thread; reads on a worker. */
@@ -47,6 +54,14 @@ final class SongLibrary {
         }
     }
 
+    /** Songs in the order that the list was made in. */
+    static final class Playlist {
+        final String name;
+        final List<Song> songs = new ArrayList<Song>();
+
+        Playlist(String name) { this.name = name; }
+    }
+
     interface Listener {
         void onSongsChanged();
     }
@@ -63,6 +78,9 @@ final class SongLibrary {
     private final Handler worker;
     private final List<Listener> listeners = new ArrayList<Listener>();
     private List<Song> songs = new ArrayList<Song>();
+    private List<Playlist> playlists = new ArrayList<Playlist>();
+    /** The songs that a list called Favorites on the stick names. */
+    private Set<Song> listed = new HashSet<Song>();
     private File folder;
     private boolean scanning, found;
     /** Counts scans, so that a scan of an earlier folder is dropped. */
@@ -76,6 +94,16 @@ final class SongLibrary {
         worker = new Handler(t.getLooper());
         String saved = c.getSharedPreferences("songs", Context.MODE_PRIVATE).getString("folder", null);
         folder = saved == null ? null : new File(saved);
+        IntentFilter drives = new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        drives.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
+        drives.addDataScheme("file");
+        c.registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent i) {
+                settle();
+                read();
+            }
+        }, drives);
     }
 
     void add(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
@@ -90,19 +118,39 @@ final class SongLibrary {
 
     void setFolder(File f) {
         folder = f;
-        context.getSharedPreferences("songs", Context.MODE_PRIVATE).edit().putString("folder", f.getPath()).apply();
+        // Picked while a prepared stick was in: the person prefers this folder to the stick.
+        context.getSharedPreferences("songs", Context.MODE_PRIVATE).edit().putString("folder", f.getPath())
+                .putBoolean("overStick", Stick.find(context) != null).apply();
         songs = new ArrayList<Song>();
         read();
     }
 
+    /** Uses the songs of a prepared stick by itself, unless the person picked another folder. */
+    private void settle() {
+        SharedPreferences p = context.getSharedPreferences("songs", Context.MODE_PRIVATE);
+        String saved = p.getString("folder", null);
+        File picked = saved == null ? null : new File(saved), stick = Stick.find(context), now = picked;
+        if (stick != null && (picked == null || !p.getBoolean("overStick", false) || !picked.isDirectory())) {
+            File music = Stick.child(stick, Stick.MUSIC);
+            now = music == null ? stick : music;
+        }
+        if (now == null || now.equals(folder)) return;
+        folder = now;
+        found = false;
+        songs = new ArrayList<Song>();
+        playlists = new ArrayList<Playlist>();
+    }
+
     /** Reads the folder, unless that was done or is going on. */
     void load() {
+        if (!scanning && (!found || songs.isEmpty())) settle();
         if (folder != null && !scanning && (!found || songs.isEmpty())) read();
     }
 
     void read() {
         if (folder == null) return;
         final File from = folder;
+        final List<File> lists = Stick.files(context, Stick.PLAYLISTS, ".m3u8", ".m3u");
         final int id = ++scan;
         scanning = true;
         changed();
@@ -111,9 +159,10 @@ final class SongLibrary {
             public void run() {
                 List<Song> all = new ArrayList<Song>();
                 boolean there = from.isDirectory() && from.listFiles() != null;
-                if (there) collect(from, 0, all, id);
+                if (there) collect(from, 0, all, lists, id);
                 sort(all);
-                publish(id, all, there, all.isEmpty());
+                List<Playlist> made = readLists(lists, all);
+                publish(id, all, made, there, all.isEmpty());
                 // Names come first, because reading the tags of a big folder takes a while.
                 for (Song s : all) {
                     if (id != scan) return;
@@ -121,18 +170,25 @@ final class SongLibrary {
                 }
                 List<Song> sorted = new ArrayList<Song>(all);
                 sort(sorted);
-                if (!all.isEmpty()) publish(id, sorted, true, true);
-                UsbLog.add("songs folder: " + (there ? all.size() + " songs" : "not found"));
+                if (!all.isEmpty()) publish(id, sorted, made, true, true);
+                UsbLog.add("songs folder: " + (there ? all.size() + " songs, " + made.size() + " playlists" : "not found"));
             }
         });
     }
 
-    private void publish(final int id, final List<Song> all, final boolean there, final boolean done) {
+    private void publish(final int id, final List<Song> all, final List<Playlist> made, final boolean there, final boolean done) {
         main.post(new Runnable() {
             @Override
             public void run() {
                 if (id != scan) return;
                 songs = all;
+                playlists = new ArrayList<Playlist>();
+                listed = new HashSet<Song>();
+                for (Playlist l : made) {
+                    // One list for the stars, whether they were given here or on the computer.
+                    if (l.name.equalsIgnoreCase("Favorites") || l.name.equals("\u0627\u0644\u0645\u0641\u0636\u0644\u0629")) listed.addAll(l.songs);
+                    else playlists.add(l);
+                }
                 found = there;
                 scanning = !done;
                 changed();
@@ -145,18 +201,123 @@ final class SongLibrary {
         for (Listener l : new ArrayList<Listener>(listeners)) l.onSongsChanged();
     }
 
-    private void collect(File dir, int depth, List<Song> into, int id) {
+    private void collect(File dir, int depth, List<Song> into, List<File> lists, int id) {
         File[] files = dir.listFiles();
         if (files == null || id != scan) return;
         for (File f : files) {
             if (into.size() >= MOST) return;
             if (f.getName().startsWith(".")) continue;
             if (f.isDirectory()) {
-                if (depth < DEEPEST && !"Android".equals(f.getName())) collect(f, depth + 1, into, id);
+                if (depth < DEEPEST && !"Android".equals(f.getName())) collect(f, depth + 1, into, lists, id);
             } else if (isSong(f)) {
                 into.add(new Song(f));
+            } else if (f.getName().toLowerCase(Locale.US).matches(".*\\.m3u8?") && !lists.contains(f)) {
+                lists.add(f);
             }
         }
+    }
+
+    // ---- Playlists and favorites ---------------------------------------------------------
+
+    List<Playlist> playlists() { return playlists; }
+
+    private static List<Playlist> readLists(List<File> files, List<Song> all) {
+        Map<String, List<Song>> byName = new HashMap<String, List<Song>>();
+        for (Song s : all) {
+            String name = fileName(s.file.getPath());
+            List<Song> same = byName.get(name);
+            if (same == null) byName.put(name, same = new ArrayList<Song>());
+            same.add(s);
+        }
+        List<Playlist> made = new ArrayList<Playlist>();
+        for (File f : files) {
+            try {
+                String name = f.getName().substring(0, f.getName().lastIndexOf('.'));
+                byte[] b = Lyrics.readAll(f);
+                Playlist l = readList(name, Lyrics.plainText(b, false), byName);
+                // An old list in Arabic may use Windows' own letters.
+                Playlist arabic = readList(name, Lyrics.plainText(b, true), byName);
+                if (arabic.songs.size() > l.songs.size()) l = arabic;
+                if (!l.songs.isEmpty()) made.add(l);
+            } catch (IOException gone) {
+                // The stick was pulled out.
+            }
+        }
+        final Collator order = Collator.getInstance();
+        Collections.sort(made, new Comparator<Playlist>() {
+            @Override
+            public int compare(Playlist a, Playlist b) { return order.compare(a.name, b.name); }
+        });
+        return made;
+    }
+
+    /**
+     * Finds the songs by the end of their path, because a list made on a computer has drive
+     * letters and folders that this unit doesn't know.
+     */
+    private static Playlist readList(String name, String text, Map<String, List<Song>> byName) {
+        Playlist l = new Playlist(name);
+        for (String line : text.split("[\r\n]+")) {
+            String path = line.trim().replace('\\', '/');
+            if (path.startsWith("#PLAYLIST:") && path.length() > 10) {
+                Playlist named = new Playlist(path.substring(10).trim());
+                named.songs.addAll(l.songs);
+                l = named;
+            }
+            if (path.isEmpty() || path.startsWith("#")) continue;
+            List<Song> same = byName.get(fileName(path));
+            Song best = null;
+            int most = 0;
+            if (same != null) {
+                for (Song s : same) {
+                    int n = sameEnd(path, s.file.getPath());
+                    if (n > most) {
+                        most = n;
+                        best = s;
+                    }
+                }
+            }
+            if (best != null) l.songs.add(best);
+        }
+        return l;
+    }
+
+    private static String fileName(String path) {
+        return Normalizer.normalize(path.substring(path.lastIndexOf('/') + 1), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+    }
+
+    /** How many parts at the end of two paths are the same. */
+    private static int sameEnd(String a, String b) {
+        String[] x = a.split("/"), y = b.split("/");
+        int n = 0;
+        while (n < x.length && n < y.length && fileName(x[x.length - 1 - n]).equals(fileName(y[y.length - 1 - n]))) n++;
+        return n;
+    }
+
+    private static String key(Song s) { return letters(s.title) + "|" + (s.artist == null ? "" : letters(s.artist)); }
+
+    /** The songs starred here, and those that lost the star they had from the stick. */
+    private Set<String> stars(boolean given) {
+        return new HashSet<String>(context.getSharedPreferences("songs", Context.MODE_PRIVATE)
+                .getStringSet(given ? "stars" : "unstarred", new HashSet<String>()));
+    }
+
+    List<Song> favorites() {
+        Set<String> given = stars(true), taken = stars(false);
+        List<Song> l = new ArrayList<Song>();
+        for (Song s : songs) if (given.contains(key(s)) || listed.contains(s) && !taken.contains(key(s))) l.add(s);
+        return l;
+    }
+
+    void setFavorite(Song s, boolean on) {
+        Set<String> given = stars(true), taken = stars(false);
+        if (on) given.add(key(s));
+        else given.remove(key(s));
+        if (on || !listed.contains(s)) taken.remove(key(s));
+        else taken.add(key(s));
+        context.getSharedPreferences("songs", Context.MODE_PRIVATE).edit()
+                .putStringSet("stars", given).putStringSet("unstarred", taken).apply();
+        changed();
     }
 
     static boolean isSong(File f) {
