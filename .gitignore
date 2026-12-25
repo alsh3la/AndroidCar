@@ -1,0 +1,6 @@
+out/
+*.jks
+*.keystore
+pass
+signing-key/
+original-app/

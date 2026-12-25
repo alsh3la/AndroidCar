@@ -1,0 +1,734 @@
+package app.btplus.car;
+
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.Message;
+import android.os.SystemClock;
+
+import java.nio.charset.Charset;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * State of the unit's Bluetooth module and the commands it takes. Everything public runs on the
+ * main thread; writing to the module happens on a worker, one command at a time.
+ */
+final class BtLink {
+    /** Commands to the module. */
+    private static final int ASK_PHONE = 3, CONNECT = 6, ASK_LINK = 8, CALL = 10, CALL_SOUND = 12,
+            MUSIC_KEY = 20, CONTACTS = 22, CALL_MUTE = 25, RECENT = 26, SEARCH = 28, UNIT_NAME = 30,
+            PIN = 32, STOP_CONNECTING = 38, MUSIC_ON = 46, SECOND_CALL = 58;
+    /** Commands to the rest of the unit. */
+    private static final int CALL_ROUTE = 770, CALL_SHOWN = 1283, SONG_SHOWN = 1296,
+            SCREEN_SOURCE = 40448, UNIT_SOURCE = 40465, SONG_TITLE_SHOWN = 40704, SOUND_PATH = 63488;
+    /** Replies from the module. */
+    private static final int PHONE = 4, LINK_CHANGED = 7, LINK = 9, CALL_STATE = 11, ROUTE = 13,
+            MUSIC_STATE = 21, CONTACTS_STATE = 23, CONTACT = 24, RECENT_CALL = 27, FOUND = 29,
+            NAME_REPLY = 31, PIN_REPLY = 33, RING = 47, SONG = 55, SECOND_CALL_STATE = 59,
+            SONG_TIME = 71;
+    /** Events from the rest of the unit. */
+    private static final int WHEEL_KEY = 513, SOURCE = 769, VOICE = 40456;
+
+    /** Call states, as the module numbers them. 3 and 4 are both an outgoing call. */
+    static final int NO_CALL = 0, INCOMING = 1, ACTIVE = 2;
+    private static final int HANG_UP = 0, ANSWER = 1, DECLINE = 2, DIAL = 3, TONE = 4, ASK_ALL = 255;
+    private static final int BLUETOOTH = 8;
+    private static final int KEY_PLAY_PAUSE = 0, KEY_PAUSE = 1, KEY_NEXT = 2, KEY_PREVIOUS = 3;
+    private static final int SEARCH_START = 255, SEARCH_STOP = 0;
+
+    private static final long COMMAND_GAP_MS = 60;
+    private static final long CONNECT_TIMEOUT_MS = 20000;
+    private static final long SEARCH_TIMEOUT_MS = 60000;
+
+    interface Listener {
+        void onBtChanged();
+    }
+
+    static final class Phone {
+        final String address;
+        final String name;
+        /** Place in the search results, which is how the module pairs a new phone. */
+        final int place;
+
+        Phone(String address, String name, int place) {
+            this.address = address;
+            this.name = name;
+            this.place = place;
+        }
+
+        String label() { return name == null ? "Unnamed phone" : name; }
+    }
+
+    static final class Person {
+        final String name;
+        final String number;
+
+        Person(String name, String number) {
+            this.name = name;
+            this.number = number;
+        }
+
+        String label() { return name == null ? number : name; }
+    }
+
+    static final class Recent {
+        static final int MISSED = 0, RECEIVED = 1, OUTGOING = 2;
+        final Person who;
+        final int kind;
+
+        Recent(Person who, int kind) {
+            this.who = who;
+            this.kind = kind;
+        }
+    }
+
+    private static BtLink instance;
+
+    static BtLink get() {
+        if (instance == null) instance = new BtLink(new TopwayChannel());
+        return instance;
+    }
+
+    /** Swaps the real module for the demo, or back. Listeners must be added again. */
+    static BtLink setDemo(boolean on) {
+        instance = new BtLink(on ? new DemoChannel() : new TopwayChannel());
+        return instance;
+    }
+
+    boolean demo() { return channel instanceof DemoChannel; }
+
+    private final Channel channel;
+    private final Handler worker;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Handler replies = new Handler(Looper.getMainLooper()) {
+        @Override
+        public void handleMessage(Message m) { onReply(m); }
+    };
+    private final List<Listener> listeners = new ArrayList<Listener>();
+    private long nextCommandAt;
+
+    private boolean opening, open;
+    private String error;
+    private boolean connected, playing;
+    private String phoneName, phoneAddress, unitName;
+    private String title, artist, album;
+    private long positionMs = -1, positionAt, lengthMs;
+    private final Map<String, Phone> paired = new LinkedHashMap<String, Phone>();
+    private final Map<String, Phone> found = new LinkedHashMap<String, Phone>();
+    private boolean searching;
+    private Phone connecting;
+    private String notice;
+    private String pin;
+    private boolean nameAnswered, pinAnswered;
+    /** What the unit last said its sound source is, or -1. */
+    private int source = -1;
+    private int soundPath = -1;
+    /** True once the speakers were asked for, until the unit reports a source. */
+    private boolean soundAsked;
+    /** True when the original app is off, so that its background work is ours. */
+    private boolean alone;
+    private boolean stateReported;
+
+    private int call = NO_CALL;
+    private Person caller, secondCaller;
+    private long callSince;
+    private final List<Person> contacts = new ArrayList<Person>();
+    private final List<Recent> recentCalls = new ArrayList<Recent>();
+    private boolean contactsLoading, listsAsked;
+    private int listsVersion;
+
+    /** For the check page: how often each reply came and its last numbers, never its text. */
+    private final Map<Integer, int[]> seen = new TreeMap<Integer, int[]>();
+    private final List<String> recent = new ArrayList<String>();
+
+    BtLink(Channel channel) {
+        this.channel = channel;
+        HandlerThread t = new HandlerThread("bluetooth-module");
+        t.start();
+        worker = new Handler(t.getLooper());
+    }
+
+    void add(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
+    void remove(Listener l) { listeners.remove(l); }
+
+    // ---- State ---------------------------------------------------------------------------
+
+    boolean open() { return open; }
+    boolean opening() { return opening; }
+    String error() { return error; }
+    boolean connected() { return connected; }
+    boolean playing() { return playing; }
+    String title() { return title; }
+    String artist() { return artist; }
+    String album() { return album; }
+    long lengthMs() { return lengthMs; }
+    String unitName() { return unitName; }
+    String pin() { return pin; }
+    /** True when the unit answered but has no name or no PIN any more. */
+    boolean lostNameOrPin() { return nameAnswered && unitName == null || pinAnswered && pin == null; }
+    /** 1 when sound comes through the original app, 0 when not, -1 when unknown. */
+    int soundPath() { return soundPath; }
+    int source() { return source; }
+    int call() { return call; }
+    boolean inCall() { return call != NO_CALL; }
+    Person caller() { return caller; }
+    Person secondCaller() { return secondCaller; }
+    long callMs() { return call == ACTIVE ? SystemClock.elapsedRealtime() - callSince : 0; }
+    List<Person> contacts() { return contacts; }
+    List<Recent> recentCalls() { return recentCalls; }
+    boolean contactsLoading() { return contactsLoading; }
+    /** Changes whenever the contacts or recent calls do. */
+    int listsVersion() { return listsVersion; }
+    boolean searching() { return searching; }
+    Phone connecting() { return connecting; }
+    String notice() { return notice; }
+    List<Phone> paired() { return new ArrayList<Phone>(paired.values()); }
+
+    /** Search results that are not already in the paired list. */
+    List<Phone> found() {
+        List<Phone> out = new ArrayList<Phone>();
+        for (Phone p : found.values()) if (!paired.containsKey(key(p.address))) out.add(p);
+        return out;
+    }
+
+    String phoneName() {
+        if (!connected) return null;
+        if (phoneName != null) return phoneName;
+        Phone p = phoneAddress == null ? null : paired.get(key(phoneAddress));
+        return p == null ? null : p.name;
+    }
+
+    boolean isConnected(Phone p) {
+        return connected && phoneAddress != null && key(phoneAddress).equals(key(p.address));
+    }
+
+    /** Playing position. The module reports it now and then, so it runs on in between. */
+    long positionMs() {
+        if (positionMs < 0) return -1;
+        long p = positionMs + (playing ? SystemClock.elapsedRealtime() - positionAt : 0);
+        return lengthMs > 0 ? Math.min(p, lengthMs) : p;
+    }
+
+    // ---- Commands ------------------------------------------------------------------------
+
+    void start() {
+        if (open) {
+            refresh();
+            return;
+        }
+        if (opening) return;
+        opening = true;
+        error = null;
+        changed();
+        worker.post(new Runnable() {
+            @Override
+            public void run() {
+                final String problem = channel.open(replies);
+                final int path = problem == null ? channel.ask(SOUND_PATH) : -1;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        opening = false;
+                        open = problem == null;
+                        error = problem;
+                        soundPath = path;
+                        if (!demo()) UsbLog.add(open ? "link open, sound path " + path : "link FAILED: " + problem);
+                        if (open) refresh();
+                        changed();
+                    }
+                });
+            }
+        });
+    }
+
+    private void refresh() {
+        // The same requests that the original app starts with, and no others.
+        send(ASK_LINK);
+        send(ASK_PHONE, 3);
+        send(CALL, ASK_ALL);
+        send(UNIT_NAME);
+        send(PIN);
+    }
+
+    void setAlone(boolean alone) { this.alone = alone; }
+
+    /** Turns the unit's speakers to Bluetooth, as opening the music screen should. */
+    void useBluetoothSound() {
+        if (!connected || source == BLUETOOTH || soundAsked) return;
+        soundAsked = true;
+        send(SCREEN_SOURCE, BLUETOOTH);
+        send(UNIT_SOURCE, 192, BLUETOOTH);
+        if (demo()) source = BLUETOOTH;
+    }
+
+    void playPause() {
+        if (source != BLUETOOTH && !soundAsked) {
+            useBluetoothSound();
+            // Whoever works in the background presses play once the unit has switched. A second
+            // press from here would pause it again.
+            if (!demo()) return;
+        }
+        send(MUSIC_KEY, KEY_PLAY_PAUSE);
+        if (!stateReported) playing = !playing;
+        changed();
+    }
+
+    void next() { skip(KEY_NEXT); }
+    void previous() { skip(KEY_PREVIOUS); }
+
+    private void skip(int key) {
+        useBluetoothSound();
+        send(MUSIC_KEY, key);
+    }
+
+    // Calls
+
+    void dial(String number) {
+        String n = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
+        if (n.isEmpty() || !connected) return;
+        sendText(CALL, DIAL, n);
+    }
+
+    void answer() { send(CALL, ANSWER); }
+    void hangUp() { send(CALL, call == INCOMING ? DECLINE : HANG_UP); }
+    void tone(char key) { send(CALL, TONE, key); }
+    void moveCallSound() { send(CALL_SOUND); }
+    void mute() { send(CALL_MUTE); }
+    void answerSecond() { send(SECOND_CALL, 1); }
+    void declineSecond() { send(SECOND_CALL, 0); }
+
+    /** Copies the phone's contacts to the unit. The phone may ask for permission first. */
+    void loadContacts() {
+        contactsLoading = true;
+        send(CONTACTS, 1);
+        changed();
+    }
+
+    private void askLists() {
+        if (listsAsked) return;
+        listsAsked = true;
+        send(CONTACTS, 255);
+        send(CONTACTS, 127);
+        send(RECENT, ASK_ALL);
+    }
+
+    // Name and PIN
+
+    void setUnitName(String name) {
+        sendText(UNIT_NAME, 0, name);
+        send(UNIT_NAME);
+    }
+
+    void setPin(String code) {
+        sendText(PIN, 0, code);
+        send(PIN);
+    }
+
+    void search() {
+        found.clear();
+        searching = true;
+        notice = null;
+        send(SEARCH, SEARCH_START);
+        main.removeCallbacks(searchTimeout);
+        main.postDelayed(searchTimeout, SEARCH_TIMEOUT_MS);
+        changed();
+    }
+
+    void stopSearch() {
+        if (!searching) return;
+        searching = false;
+        main.removeCallbacks(searchTimeout);
+        send(SEARCH, SEARCH_STOP);
+        changed();
+    }
+
+    void connect(Phone p) {
+        stopSearch();
+        connecting = p;
+        notice = null;
+        if (p.place > 0) send(SEARCH, p.place);
+        else sendText(CONNECT, 1, p.address);
+        main.removeCallbacks(connectTimeout);
+        main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+        changed();
+    }
+
+    void disconnect() {
+        connecting = null;
+        main.removeCallbacks(connectTimeout);
+        send(CONNECT, 0);
+        send(STOP_CONNECTING, 0, 0);
+    }
+
+    private final Runnable searchTimeout = new Runnable() {
+        @Override
+        public void run() { stopSearch(); }
+    };
+
+    private final Runnable connectTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (connecting == null) return;
+            notice = "Couldn't connect to " + connecting.label()
+                    + ". Check that its Bluetooth is on, then try again.";
+            connecting = null;
+            changed();
+        }
+    };
+
+    private void send(final int command, final int... numbers) {
+        queue(new Runnable() {
+            @Override
+            public void run() {
+                StringBuilder b = new StringBuilder("sent " + command);
+                // The keys pressed during a call can be a code, so they stay out of the log.
+                boolean key = command == CALL && numbers.length > 1;
+                for (int i = 0; i < numbers.length; i++) b.append(',').append(key && i > 0 ? "key" : "" + numbers[i]);
+                log(b.toString(), channel.send(command, numbers));
+            }
+        });
+    }
+
+    private void sendText(final int command, final int number, final String text) {
+        queue(new Runnable() {
+            @Override
+            public void run() {
+                log("sent " + command + "," + number + " t" + (text == null ? 0 : text.length()),
+                        channel.sendText(command, number, text));
+            }
+        });
+    }
+
+    private void sendBytes(final int command, final int number, final byte[] data) {
+        queue(new Runnable() {
+            @Override
+            public void run() {
+                log("sent " + command + "," + number + " b" + data.length, channel.sendBytes(command, number, data));
+            }
+        });
+    }
+
+    private void queue(Runnable r) {
+        nextCommandAt = Math.max(SystemClock.uptimeMillis(), nextCommandAt + COMMAND_GAP_MS);
+        worker.postAtTime(r, nextCommandAt);
+    }
+
+    private void log(String line, String problem) {
+        if (!demo()) UsbLog.add(problem == null ? line : line + "  FAILED: " + problem);
+        report(problem);
+    }
+
+    private void report(final String problem) {
+        if (problem == null) return;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                error = problem;
+                changed();
+            }
+        });
+    }
+
+    // ---- Replies -------------------------------------------------------------------------
+
+    private void onReply(Message m) {
+        String first = text(m.obj, "obj3"), second = text(m.obj, "obj4");
+        note(m, first, second);
+        switch (m.what) {
+            case LINK_CHANGED:
+                // Moving from one phone to another can come as a second "connected".
+                if (m.arg1 == 2 && connected && connecting != null) setConnected(false);
+                setConnected(m.arg1 == 2);
+                break;
+            case LINK:
+                setConnected(m.arg1 >= 3 && m.arg1 <= 6);
+                break;
+            case PHONE:
+                if (m.arg1 == 0) {
+                    if (first != null) phoneAddress = first;
+                    if (second != null) phoneName = second;
+                    if (connected && phoneAddress != null) askLists();
+                } else {
+                    if (m.arg1 == 1) paired.clear();
+                    if (first != null) paired.put(key(first), new Phone(first, second, 0));
+                }
+                break;
+            case FOUND:
+                if (m.arg1 == 0) {
+                    searching = false;
+                    main.removeCallbacks(searchTimeout);
+                } else if (first != null) {
+                    found.put(key(first), new Phone(first, second, m.arg1));
+                }
+                break;
+            case NAME_REPLY:
+                unitName = first;
+                nameAnswered = true;
+                break;
+            case PIN_REPLY:
+                pin = first;
+                pinAnswered = true;
+                break;
+            case CALL_STATE:
+                setCall(m.arg1, first, second);
+                break;
+            case SECOND_CALL_STATE:
+                secondCaller = m.arg1 == 3 && (first != null || second != null) ? new Person(second, first) : null;
+                break;
+            case CONTACTS_STATE:
+                contactsLoading = m.arg1 == 1;
+                if (!contactsLoading) sortContacts();
+                break;
+            case CONTACT:
+                if ((m.arg1 & 0xFFFFFF) == 0 && m.arg1 >>> 24 == 0) contacts.clear();
+                if (first != null) contacts.add(new Person(second, first));
+                listsVersion++;
+                main.removeCallbacks(sortLater);
+                main.postDelayed(sortLater, 400);
+                return;
+            case RECENT_CALL:
+                if ((m.arg1 & 0xFFFFFF) == 0) recentCalls.clear();
+                if (first != null) {
+                    int flags = m.arg1 >>> 24;
+                    recentCalls.add(0, new Recent(new Person(second, first), (flags & 1) == 0
+                            ? Recent.OUTGOING : (flags & 2) == 0 ? Recent.MISSED : Recent.RECEIVED));
+                }
+                listsVersion++;
+                break;
+            case SOURCE:
+                setSource(m.arg1);
+                break;
+            case ROUTE:
+                if (alone) send(CALL_ROUTE, m.arg1);
+                break;
+            case RING:
+                if (alone && m.arg1 != 0) send(CALL_ROUTE, 2);
+                break;
+            case WHEEL_KEY:
+                if (alone && (m.arg2 == 24 || m.arg2 == 25)) wheelKey(m.arg2 == 24, m.arg1 == 1);
+                break;
+            case VOICE:
+                if (alone) voice(m.arg1, m.arg2, first);
+                break;
+            case MUSIC_STATE:
+                stateReported = true;
+                positionMs = positionMs();
+                positionAt = SystemClock.elapsedRealtime();
+                playing = m.arg1 != 0;
+                break;
+            case SONG:
+                setSong(first, second);
+                break;
+            case SONG_TIME:
+                positionMs = Math.max(0, m.arg1);
+                positionAt = SystemClock.elapsedRealtime();
+                lengthMs = Math.max(0, m.arg2);
+                break;
+            default:
+                break;
+        }
+        changed();
+    }
+
+    /** The module sends artist and album as one text, "artist-#album". */
+    private void setSong(String newTitle, String artistAndAlbum) {
+        int cut = artistAndAlbum == null ? -1 : artistAndAlbum.lastIndexOf("-#");
+        title = newTitle;
+        artist = cut < 0 ? artistAndAlbum : clean(artistAndAlbum.substring(0, cut));
+        album = cut < 0 ? null : clean(artistAndAlbum.substring(cut + 2));
+        if (!stateReported) playing = title != null;
+        if (!alone || title == null || demo()) return;
+        // The home screen and the car's own display learn the song from the Bluetooth app.
+        sendText(SONG_TITLE_SHOWN, 8, title);
+        Charset wide = Charset.forName("UTF-16LE");
+        sendBytes(SONG_SHOWN, 19, title.getBytes(wide));
+        sendBytes(SONG_SHOWN, 3, (artistAndAlbum == null ? "" : artistAndAlbum).getBytes(wide));
+        sendBytes(SONG_SHOWN, 35, title.getBytes(wide));
+    }
+
+    private void setCall(int state, String number, String name) {
+        if (number != null || name != null) caller = new Person(name, number);
+        if (state == call) return;
+        call = state;
+        if (state == ACTIVE) callSince = SystemClock.elapsedRealtime();
+        if (state == NO_CALL) {
+            caller = secondCaller = null;
+            if (connected) send(RECENT, ASK_ALL);
+        }
+        // Tells the rest of the unit, which mutes the radio and shows the call.
+        if (alone && state <= 3) send(CALL_SHOWN, state == ACTIVE ? 3 : state == 3 ? 2 : state);
+    }
+
+    private void setSource(int now) {
+        soundAsked = false;
+        if (alone && now != source) {
+            if (now == BLUETOOTH) send(MUSIC_KEY, KEY_PLAY_PAUSE);
+            else if (source == BLUETOOTH) send(MUSIC_KEY, KEY_PAUSE);
+            send(MUSIC_ON, now == BLUETOOTH ? 1 : 0);
+        }
+        if (now != BLUETOOTH && !stateReported) playing = false;
+        source = now;
+    }
+
+    /** The call and hang-up keys on the steering wheel. */
+    private void wheelKey(boolean callKey, boolean pressed) {
+        if (call == INCOMING) {
+            if (callKey && pressed) answer();
+            else send(CALL, DECLINE);
+        } else if (call != NO_CALL && !(callKey && !pressed)) {
+            send(CALL, HANG_UP);
+        }
+    }
+
+    /** Requests from the unit's voice control. */
+    private void voice(int kind, int action, String text) {
+        if (kind == 0 && action >= HANG_UP && action <= DIAL) sendText(CALL, action, text);
+        else if (kind == 0 && action == TONE && text != null) tone(text.charAt(0));
+        else if (kind == 1) send(MUSIC_KEY, KEY_PLAY_PAUSE);
+        else if (kind == 3) send(MUSIC_KEY, KEY_NEXT);
+        else if (kind == 4) send(MUSIC_KEY, KEY_PREVIOUS);
+    }
+
+    private final Runnable sortLater = new Runnable() {
+        @Override
+        public void run() {
+            sortContacts();
+            if (!demo()) UsbLog.add("contacts: " + contacts.size());
+            changed();
+        }
+    };
+
+    private void sortContacts() {
+        final Collator order = Collator.getInstance();
+        Collections.sort(contacts, new Comparator<Person>() {
+            @Override
+            public int compare(Person a, Person b) { return order.compare(a.label(), b.label()); }
+        });
+        listsVersion++;
+    }
+
+    private void setConnected(boolean now) {
+        if (now == connected) return;
+        connected = now;
+        if (now) {
+            connecting = null;
+            notice = null;
+            main.removeCallbacks(connectTimeout);
+            send(ASK_PHONE, 1);
+            send(ASK_PHONE, 3);
+        } else {
+            call = NO_CALL;
+            caller = secondCaller = null;
+            contacts.clear();
+            recentCalls.clear();
+            contactsLoading = listsAsked = soundAsked = false;
+            listsVersion++;
+            phoneName = phoneAddress = title = artist = album = null;
+            playing = false;
+            positionMs = -1;
+            lengthMs = 0;
+        }
+    }
+
+    private void changed() {
+        for (Listener l : new ArrayList<Listener>(listeners)) l.onBtChanged();
+    }
+
+    private static String key(String address) {
+        return address.replaceAll("[^0-9A-Fa-f]", "").toUpperCase(java.util.Locale.US);
+    }
+
+    /** Reads a text from a reply: it is a plain value or a field of Topway's own object. */
+    private static String text(Object o, String field) {
+        if (o == null) return null;
+        Object v = o;
+        if (!(o instanceof String) && !(o instanceof byte[])) {
+            try {
+                v = o.getClass().getField(field).get(o);
+            } catch (Throwable t) {
+                return null;
+            }
+        } else if (!"obj3".equals(field)) {
+            return null;
+        }
+        if (v instanceof byte[]) {
+            v = new String((byte[]) v, Charset.forName("UTF-8"));
+        }
+        return v instanceof String ? clean((String) v) : null;
+    }
+
+    private static String clean(String s) {
+        if (s == null) return null;
+        String t = s.replace("\0", "").trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    // ---- Check page ----------------------------------------------------------------------
+
+    /** Keeps numbers and text lengths only, so a photo of the page shows no names or numbers. */
+    private void note(Message m, String first, String second) {
+        int[] s = seen.get(m.what);
+        if (s == null) seen.put(m.what, s = new int[3]);
+        s[0]++;
+        s[1] = m.arg1;
+        s[2] = m.arg2;
+        if (m.what == SONG_TIME || m.what == CONTACT || m.what == RECENT_CALL) return;
+        recent.add(m.what + "(" + m.arg1 + "," + m.arg2 + ")"
+                + (first == null ? "" : " t" + first.length())
+                + (second == null ? "" : " t" + second.length()));
+        if (!demo()) UsbLog.add("got  " + recent.get(recent.size() - 1));
+        while (recent.size() > 24) recent.remove(0);
+        if (recording && !isMusic(m.what) && recorded.size() < 80) {
+            long at = (SystemClock.elapsedRealtime() - recordingSince) / 100;
+            recorded.add(at / 10 + "." + at % 10 + "s " + recent.get(recent.size() - 1));
+        }
+    }
+
+    private boolean recording;
+    private long recordingSince;
+    private final List<String> recorded = new ArrayList<String>();
+
+    private static boolean isMusic(int what) {
+        return what == SONG || what == SONG_TIME || what == MUSIC_STATE;
+    }
+
+    boolean recording() { return recording; }
+
+    /** Records every reply but music, to check the ones that calls use. */
+    void setRecording(boolean on) {
+        recording = on;
+        if (on) {
+            recorded.clear();
+            recordingSince = SystemClock.elapsedRealtime();
+        }
+        changed();
+    }
+
+    String recordedReplies() {
+        StringBuilder b = new StringBuilder();
+        for (String r : recorded) b.append(b.length() == 0 ? "" : "   ").append(r);
+        return b.toString();
+    }
+
+    int replyCount() {
+        int n = 0;
+        for (int[] s : seen.values()) n += s[0];
+        return n;
+    }
+
+    String recentReplies() {
+        StringBuilder b = new StringBuilder();
+        for (int i = recent.size() - 1; i >= 0; i--) {
+            if (b.length() > 0) b.append("   ");
+            b.append(recent.get(i));
+        }
+        return b.toString();
+    }
+}

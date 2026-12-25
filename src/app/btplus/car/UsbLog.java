@@ -1,0 +1,132 @@
+package app.btplus.car;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.HandlerThread;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Writes what the app does to a USB stick, when one is plugged in. Lines wait in memory until
+ * then. Callers must leave out names, phone numbers, songs and the PIN.
+ */
+final class UsbLog {
+    static final String FILE = "bluetooth-plus-log.txt";
+    private static final int MOST_WAITING = 4000;
+    private static final long WRITE_EVERY_MS = 2000, LARGEST_FILE = 2 << 20;
+
+    private static final List<String> waiting = new ArrayList<String>();
+    private static Context context;
+    private static Handler writer;
+    private static volatile String status = "starting";
+
+    private UsbLog() {}
+
+    static synchronized void begin(Context c) {
+        if (context != null) return;
+        context = c.getApplicationContext();
+        HandlerThread t = new HandlerThread("usb-log");
+        t.start();
+        writer = new Handler(t.getLooper());
+        String version = "?";
+        try {
+            version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (Exception unknown) {
+            // The log is still useful without it.
+        }
+        add("==== Bluetooth+ " + version + " started, SDK " + Build.VERSION.SDK_INT + ", "
+                + TopwayChannel.property("ro.tw.version") + ", original app "
+                + (OriginalApp.off(c) ? "off" : "on"));
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread thread, Throwable e) {
+                StringWriter s = new StringWriter();
+                e.printStackTrace(new PrintWriter(s));
+                add("CRASH on " + thread.getName() + "\n" + s);
+                write();
+                if (before != null) before.uncaughtException(thread, e);
+            }
+        });
+        writer.post(new Runnable() {
+            @Override
+            public void run() {
+                write();
+                writer.postDelayed(this, WRITE_EVERY_MS);
+            }
+        });
+    }
+
+    static void add(String line) {
+        String at = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date());
+        synchronized (waiting) {
+            if (waiting.size() >= MOST_WAITING) waiting.remove(0);
+            waiting.add(at + "  " + line);
+        }
+    }
+
+    /** Where the log stands, for the Setup page. */
+    static String status() { return status; }
+
+    private static synchronized void write() {
+        File folder = stick();
+        if (folder == null) {
+            status = "waiting for a USB stick";
+            return;
+        }
+        List<String> lines;
+        synchronized (waiting) {
+            lines = new ArrayList<String>(waiting);
+        }
+        if (lines.isEmpty()) return;
+        StringBuilder b = new StringBuilder();
+        for (String l : lines) b.append(l).append('\n');
+        File f = new File(folder, FILE);
+        try {
+            if (f.length() > LARGEST_FILE) {
+                File old = new File(folder, "older-" + FILE);
+                old.delete();
+                if (!f.renameTo(old)) throw new IOException("can't start a new file");
+            }
+            FileOutputStream out = new FileOutputStream(f, true);
+            try {
+                out.write(b.toString().getBytes("UTF-8"));
+                // The stick may be pulled out, or the car turned off, at any time.
+                out.getFD().sync();
+            } finally {
+                out.close();
+            }
+            synchronized (waiting) {
+                waiting.removeAll(new java.util.HashSet<String>(lines));
+            }
+            status = "saving to the USB stick";
+        } catch (IOException e) {
+            status = "can't write to the USB stick (" + e.getMessage() + ")";
+        }
+    }
+
+    /** The app's own folder on the first removable drive: Android lets an app write there. */
+    private static File stick() {
+        for (File f : context.getExternalFilesDirs(null)) {
+            if (f == null) continue;
+            try {
+                if (Environment.isExternalStorageRemovable(f)
+                        && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(f))) return f;
+            } catch (IllegalArgumentException notADrive) {
+                // Try the next one.
+            }
+        }
+        return null;
+    }
+}

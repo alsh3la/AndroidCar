@@ -1,0 +1,2 @@
+package t; import org.junit.runner.*; import org.junit.runner.manipulation.Filter;
+public class One { public static void main(String[] a) throws Exception { int f=0; for(String m:a){ Result r=new JUnitCore().run(Request.method(Class.forName("t.UiTest"),m)); System.out.println(m+" ok="+r.wasSuccessful()); for(org.junit.runner.notification.Failure x:r.getFailures()) System.out.println(x.getTrace().substring(0,Math.min(1200,x.getTrace().length()))); } System.exit(0);} }
