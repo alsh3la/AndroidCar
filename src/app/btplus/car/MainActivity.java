@@ -148,7 +148,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         player.restore(library.songs());
         Apps.load(this, appsRead);
         bt.start();
-        wantsSound = page == MUSIC || page == DRIVE;
+        wantsSound = page == MUSIC || page == DRIVE || page == HOME;
         if (!checkedThisRun && !bt.demo()) {
             checkedThisRun = true;
             checkUpdate(false);
@@ -243,7 +243,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void open(int target) {
         pageBeforeCall = -1;
-        wantsSound = target == MUSIC || target == DRIVE;
+        wantsSound = target == MUSIC || target == DRIVE || target == HOME;
         if (target == DRIVE) pageBeforeDrive = page;
         go(target);
     }
@@ -305,10 +305,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     /** The touch that closes the video doesn't also press what is under it. */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        boolean closed = idle.touched();
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) swallow = closed;
-        else swallow |= closed;
-        if (closed) showBars();
+        boolean forVideo = idle.finger(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) swallow = forVideo;
+        else swallow |= forVideo;
+        if (forVideo && !idle.showing()) showBars();
         return swallow || super.dispatchTouchEvent(e);
     }
 
@@ -396,8 +396,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         // Once for each visit to the Music page, so the radio can be chosen again afterwards.
         if (wantsSound && bt.connected()) {
             wantsSound = false;
-            // A song from the folder keeps playing until play is pressed here.
-            if (!player.playing()) bt.useBluetoothSound();
+            // A song from the folder keeps playing until play is pressed here. The Home page
+            // doesn't take the speakers from the radio either.
+            if (!player.playing() && (page != HOME || bt.source() <= 0)) bt.useBluetoothSound();
+        } else if (!bt.connected() && (page == MUSIC || page == DRIVE || page == HOME)) {
+            // For a phone that connects later, so its song shows at once.
+            wantsSound = true;
         }
         String name = bt.phoneName();
         phoneStatus.setText(bt.connected() ? (name == null ? Words.of("Phone connected") : name)
@@ -781,35 +785,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         homeRow.addView(homeSwitch, look.at(WRAP, look.px(64), 0, 12, 0));
         page.addView(homeRow, look.wide(20));
 
-        final int videos = IdleScreen.videos(this).size();
-        LinearLayout idleRow = look.row();
-        LinearLayout idleWords = look.column();
-        idleWords.addView(look.text(Words.of("Idle video"), 26, Look.TEXT, true), look.wide(0));
-        idleWords.addView(look.text(videos == 0 ? Words.of("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.")
-                : Words.of("Plays the stick's videos, without sound, when the screen isn't touched. For when you're parked.")
-                + " (" + videos + ")", 20, Look.SOFT, false), look.wide(2));
-        idleRow.addView(idleWords, new LinearLayout.LayoutParams(0, WRAP, 1));
-        if (videos > 0) {
-            idleRow.addView(action(Words.of("Show now"), new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    idle.show();
-                    showBars();
-                }
-            }), look.at(WRAP, look.px(64), 0, 16, 0));
-        }
-        final TextView wait = action(idleText(), null);
-        wait.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                int at = 0;
-                for (int i = 0; i < IdleScreen.MINUTES.length; i++) if (IdleScreen.MINUTES[i] == IdleScreen.minutes(MainActivity.this)) at = i;
-                IdleScreen.setMinutes(MainActivity.this, IdleScreen.MINUTES[(at + 1) % IdleScreen.MINUTES.length]);
-                wait.setText(idleText());
-            }
-        });
-        idleRow.addView(wait, look.at(WRAP, look.px(64), 0, 12, 0));
-        page.addView(idleRow, look.wide(20));
+        addIdleVideo(page);
 
         LinearLayout covers = look.row();
         final TextView coversNote = look.text("", 20, Look.SOFT, false);
@@ -818,9 +794,11 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             @Override
             public void run() {
                 boolean on = Covers.online(MainActivity.this);
+                String last = Covers.state();
                 online.setText(on ? Words.of("Turn off") : Words.of("Turn on"));
                 online.setContentDescription(on ? Words.of("Turn off online covers") : Words.of("Turn on online covers"));
                 coversNote.setText(on ? Words.of("On. Song and artist names go to Apple's music search when your files have no cover.")
+                        + (last == null ? "" : "\n" + Words.of("Last search: ") + Words.of(last))
                         : Words.of("Off. Covers come only from the folder on the Songs page."));
             }
         };
@@ -913,9 +891,96 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         return look.scroll(page);
     }
 
-    private String idleText() {
-        int m = IdleScreen.minutes(this);
-        return m == 0 ? Words.of("Off") : Words.of("After ") + m + Words.of(m == 1 ? " minute" : " minutes");
+    private void addIdleVideo(LinearLayout page) {
+        final int videos = IdleScreen.all(this).size();
+        LinearLayout row = look.row();
+        LinearLayout words = look.column();
+        words.addView(look.text(Words.of("Idle video"), 26, Look.TEXT, true), look.wide(0));
+        words.addView(look.text(videos == 0 ? Words.of("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.")
+                : Words.of("Plays the stick's videos, without sound, when the screen isn't touched. For when you're parked.")
+                + " (" + videos + ")", 20, Look.SOFT, false), look.wide(2));
+        row.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if (videos > 0) {
+            row.addView(action(Words.of("Show now"), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    idle.show();
+                    showBars();
+                }
+            }), look.at(WRAP, look.px(64), 0, 16, 0));
+        }
+        row.addView(idleButton(IdleScreen.WAIT, IdleScreen.MINUTES), look.at(WRAP, look.px(64), 0, 12, 0));
+        page.addView(row, look.wide(20));
+        if (videos == 0) return;
+        LinearLayout first = look.row(), second = look.row();
+        first.addView(idleButton(IdleScreen.SWITCH, IdleScreen.SECONDS), look.at(WRAP, look.px(60), 0, 0, 12));
+        first.addView(idleButton(IdleScreen.ORDER, IdleScreen.ORDERS), look.at(WRAP, look.px(60), 0, 0, 0));
+        second.addView(idleButton(IdleScreen.PICTURE, IdleScreen.PICTURES), look.at(WRAP, look.px(60), 0, 0, 12));
+        second.addView(idleButton(IdleScreen.WORDS, IdleScreen.WORDINGS), look.at(WRAP, look.px(60), 0, 0, 12));
+        final TextView pick = action(pickText(), null);
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { chooseVideos(pick); }
+        });
+        second.addView(pick, look.at(WRAP, look.px(60), 0, 0, 0));
+        page.addView(first, look.wide(12));
+        page.addView(second, look.wide(12));
+        page.addView(look.text(Words.of("During a video, swipe for the next one and tap to close it."), 20, Look.SOFT, false), look.wide(8));
+    }
+
+    /** A button that goes through the values of one of the idle video's settings. */
+    private TextView idleButton(final String which, final int[] values) {
+        final TextView t = action(idleText(which), null);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                IdleScreen.change(MainActivity.this, which, values);
+                t.setText(idleText(which));
+            }
+        });
+        return t;
+    }
+
+    private String idleText(String which) {
+        int n = IdleScreen.setting(this, which);
+        if (which.equals(IdleScreen.WAIT)) return n == 0 ? Words.of("Off") : Words.of("After ") + n + Words.of(n == 1 ? " minute" : " minutes");
+        if (which.equals(IdleScreen.SWITCH)) {
+            return Words.of("Next video: ") + (n == 0 ? Words.of("when it ends")
+                    : Words.of("after ") + (n < 60 ? n + Words.of(" seconds") : n / 60 + Words.of(n == 60 ? " minute" : " minutes")));
+        }
+        if (which.equals(IdleScreen.ORDER)) return Words.of("Order: ") + Words.of(n == 0 ? "by name" : "random");
+        if (which.equals(IdleScreen.PICTURE)) return Words.of("Picture: ") + Words.of(n == 0 ? "fills the screen" : "all of it");
+        return Words.of("Show: ") + Words.of(n == 0 ? "clock and song" : n == 1 ? "clock" : "only the video");
+    }
+
+    private String pickText() {
+        return Words.of("Videos: ") + IdleScreen.chosen(this).size() + " / " + IdleScreen.all(this).size();
+    }
+
+    private void chooseVideos(final TextView button) {
+        List<java.io.File> all = IdleScreen.all(this);
+        final java.util.Set<String> out = IdleScreen.leftOut(this);
+        final String[] names = new String[all.size()];
+        boolean[] on = new boolean[names.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = all.get(i).getName();
+            on[i] = !out.contains(names[i]);
+        }
+        new AlertDialog.Builder(this).setTitle(Words.of("Videos to play"))
+                .setMultiChoiceItems(names, on, new android.content.DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int i, boolean checked) {
+                        if (checked) out.remove(names[i]);
+                        else out.add(names[i]);
+                    }
+                })
+                .setPositiveButton(Words.of("Done"), new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        IdleScreen.leaveOut(MainActivity.this, out);
+                        button.setText(pickText());
+                    }
+                }).show();
     }
 
     private TextView action(String words, View.OnClickListener l) {

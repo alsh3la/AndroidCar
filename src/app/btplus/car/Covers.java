@@ -35,6 +35,11 @@ final class Covers {
             "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png",
             "front.jpg", "front.png", "album.jpg", "albumart.jpg", "albumartsmall.jpg"));
     private static final int LARGEST = 12 << 20, TIMEOUT_MS = 10000, MOST_SAVED = 500;
+    /** How long "Apple has none" holds, and how long to wait after a failure such as no internet. */
+    private static final long NONE_MS = 24 * 3600000L, RETRY_MS = 20000;
+    /** Apple's search covers one country at a time. The Arabic stores know songs that the first lacks. */
+    private static final String[] STORES = {"US", "SA", "EG", "GB"};
+    private static volatile String state;
     static final String SEARCH = "https://itunes.apple.com/search";
     /** The address of the search, which tests point at a local server. */
     private static String search = SEARCH;
@@ -62,6 +67,9 @@ final class Covers {
         t.start();
         return new Handler(t.getLooper());
     }
+
+    /** What came of the last search online, for Setup. Null before the first. */
+    static String state() { return state; }
 
     static boolean online(Context c) {
         return c.getSharedPreferences("songs", Context.MODE_PRIVATE).getBoolean("online", false);
@@ -181,7 +189,16 @@ final class Covers {
                 try {
                     byte[] data = saved(c, title, artist);
                     if (data.length > 0) b = decode(data, size);
+                    state = b == null ? "Apple has no cover for this song." : "found a cover.";
                 } catch (Throwable e) {
+                    // Often the unit isn't online yet, so it is tried again while the song lasts.
+                    state = e instanceof javax.net.ssl.SSLException ? "no safe connection. Check the unit's date and time."
+                            : "no internet connection.";
+                    final Runnable again = this;
+                    main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() { if (l.wanted() && online(c)) web.post(again); }
+                    }, RETRY_MS);
                     UsbLog.add("online cover failed: " + e.getClass().getSimpleName());
                 }
                 final Bitmap cover = b;
@@ -198,9 +215,11 @@ final class Covers {
         File dir = new File(c.getCacheDir(), "covers");
         File f = new File(dir, Integer.toHexString(SongLibrary.plain(title).hashCode())
                 + Integer.toHexString(SongLibrary.plain(artist).hashCode()));
-        if (f.isFile()) return read(new FileInputStream(f));
+        long age = System.currentTimeMillis() - f.lastModified();
+        if (f.isFile() && (f.length() > 0 || age >= 0 && age < NONE_MS)) return read(new FileInputStream(f));
         byte[] data = new byte[0];
-        String address = search(title, artist);
+        String address = null;
+        for (String store : STORES) if (address == null) address = search(title, artist, store);
         if (address != null) data = download(address);
         dir.mkdirs();
         File[] old = dir.listFiles();
@@ -217,9 +236,9 @@ final class Covers {
         return data;
     }
 
-    private static String search(String title, String artist) throws Exception {
+    private static String search(String title, String artist, String store) throws Exception {
         String words = URLEncoder.encode(artist + " " + title, "UTF-8");
-        JSONArray all = new JSONObject(new String(download(search + "?media=music&entity=song&limit=10&term=" + words), "UTF-8"))
+        JSONArray all = new JSONObject(new String(download(search + "?media=music&entity=song&limit=25&country=" + store + "&term=" + words), "UTF-8"))
                 .getJSONArray("results");
         for (int i = 0; i < all.length(); i++) {
             JSONObject o = all.getJSONObject(i);

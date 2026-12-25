@@ -6,16 +6,26 @@ import android.content.Context;
 final class NowPlaying {
     /** True while the last thing that played was a file. */
     private static boolean local;
+    /** How many songs the phone had sent while the file was the current one. */
+    private static int heard;
 
     private NowPlaying() {}
 
-    /** After a start, the restored file shows until the phone plays something. */
-    static void fileFirst() { local = true; }
+    /** After a start, the restored file shows until the phone sends or plays something. */
+    static void fileFirst() {
+        local = BtLink.get().title() == null;
+        heard = BtLink.get().songsHeard();
+    }
 
     static boolean isFile(Context c) {
         SongPlayer p = SongPlayer.get(c);
-        if (p.playing()) local = true;
-        else if (p.song() == null || BtLink.get().playing()) local = false;
+        BtLink bt = BtLink.get();
+        if (p.playing()) {
+            local = true;
+            heard = bt.songsHeard();
+        } else if (p.song() == null || bt.playing() || bt.connected() && bt.songsHeard() != heard) {
+            local = false;
+        }
         return local;
     }
 

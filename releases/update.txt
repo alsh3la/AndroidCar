@@ -1,4 +1,4 @@
-9
-0.9
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.9.apk
-Home screen, quick launcher with recent apps and shortcuts, swipe to skip, and songs go on where they stopped.
+10
+0.10
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.10.apk
+Bluetooth pause and skip, songs show sooner after connecting, idle videos switch and have options, online covers try again and say what is wrong.

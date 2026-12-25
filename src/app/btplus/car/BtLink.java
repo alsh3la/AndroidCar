@@ -44,6 +44,7 @@ final class BtLink {
     private static final int SEARCH_START = 255, SEARCH_STOP = 0;
 
     private static final long COMMAND_GAP_MS = 60;
+    private static final long SWITCH_TIMEOUT_MS = 2500, SWITCH_DONE_MS = 1200;
     private static final long CONNECT_TIMEOUT_MS = 20000;
     private static final long SEARCH_TIMEOUT_MS = 60000;
 
@@ -147,6 +148,13 @@ final class BtLink {
     /** True when the original app is off, so that its background work is ours. */
     private boolean alone;
     private boolean stateReported;
+    /** What to do once the unit has switched to Bluetooth: a key to press, or -1, and whether to play. */
+    private int waitingKey = -1;
+    private boolean wantsPlaying;
+    /** True when the unit doesn't answer a switch, so that keys no longer wait for one. */
+    private boolean silentSwitch;
+    private boolean playingBefore;
+    private int songsHeard;
 
     private int call = NO_CALL;
     private Person caller, secondCaller;
@@ -178,6 +186,8 @@ final class BtLink {
     boolean connected() { return connected; }
     boolean playing() { return playing; }
     String title() { return title; }
+    /** Changes whenever the phone sends another song. */
+    int songsHeard() { return songsHeard; }
     String artist() { return artist; }
     String album() { return album; }
     long lengthMs() { return lengthMs; }
@@ -274,41 +284,108 @@ final class BtLink {
     /** Turns the unit's speakers to Bluetooth, as opening the music screen should. */
     void useBluetoothSound() {
         if (!connected || source == BLUETOOTH || soundAsked) return;
+        // The original app presses play when the unit switches. That pauses a phone that already
+        // plays, so what was wanted is looked after once the switch is over.
+        wantsPlaying |= playing;
+        askForSound();
+        main.removeCallbacks(settled);
+        main.postDelayed(settled, SWITCH_TIMEOUT_MS);
+    }
+
+    private void askForSound() {
         soundAsked = true;
         send(SCREEN_SOURCE, BLUETOOTH);
         send(UNIT_SOURCE, 192, BLUETOOTH);
         if (demo()) source = BLUETOOTH;
     }
 
+    /** Runs when the unit has switched to Bluetooth, or didn't say so in time. */
+    private final Runnable settled = new Runnable() {
+        @Override
+        public void run() {
+            int key = waitingKey;
+            boolean play = wantsPlaying;
+            waitingKey = -1;
+            wantsPlaying = soundAsked = false;
+            silentSwitch = source != BLUETOOTH;
+            if (!connected || call != NO_CALL || demo()) return;
+            if (silentSwitch) UsbLog.add("no answer to the sound switch, source " + source);
+            if (play && !playing && (stateReported || silentSwitch)) send(MUSIC_KEY, KEY_PLAY_PAUSE);
+            if (key >= 0) send(MUSIC_KEY, key);
+        }
+    };
+
+    /** Runs a while after play or pause was pressed. */
+    private final Runnable checkKey = new Runnable() {
+        @Override
+        public void run() {
+            if (!connected || playing != playingBefore || call != NO_CALL || demo()) return;
+            // Not pressed again, because a phone that only answers late would undo it.
+            UsbLog.add("play key had no effect, source " + source);
+            askForSound();
+            send(MUSIC_ON, 1);
+            soundAsked = false;
+        }
+    };
+
     boolean bluetoothSound() { return source == BLUETOOTH; }
 
     /** Pauses the phone and gives the speakers back, as the original app does when it is left. */
     void leaveSound() {
         if (!open || source != BLUETOOTH && !playing && !soundAsked) return;
-        soundAsked = false;
+        soundAsked = wantsPlaying = false;
+        waitingKey = -1;
+        main.removeCallbacks(settled);
+        main.removeCallbacks(checkKey);
         send(MUSIC_KEY, KEY_PAUSE);
         send(UNIT_SOURCE, 192, BLUETOOTH | 128);
         send(SCREEN_SOURCE, BLUETOOTH | 128);
-        if (demo()) source = 0;
+        // The unit doesn't always tell that it switched away. Without this, the next play would
+        // go to the phone but not ask for the speakers again.
+        positionMs = positionMs();
+        positionAt = SystemClock.elapsedRealtime();
+        playing = false;
+        source = demo() ? 0 : -1;
     }
 
     void playPause() {
-        if (source != BLUETOOTH && !soundAsked) {
+        if (source != BLUETOOTH && !soundAsked && !silentSwitch) {
             useBluetoothSound();
-            // Whoever works in the background presses play once the unit has switched. A second
-            // press from here would pause it again.
+            // Play is pressed by the original app at the switch, or else once that is over.
+            wantsPlaying = true;
             if (!demo()) return;
         }
+        pressNow();
         send(MUSIC_KEY, KEY_PLAY_PAUSE);
-        if (!stateReported) playing = !playing;
+        main.removeCallbacks(checkKey);
+        if (stateReported) {
+            playingBefore = playing;
+            main.postDelayed(checkKey, SWITCH_TIMEOUT_MS);
+        } else {
+            playing = !playing;
+        }
         changed();
+    }
+
+    /** A second press doesn't wait for the switch, and replaces what was waiting. */
+    private void pressNow() {
+        if (source != BLUETOOTH && silentSwitch) askForSound();
+        waitingKey = -1;
+        wantsPlaying = false;
     }
 
     void next() { skip(KEY_NEXT); }
     void previous() { skip(KEY_PREVIOUS); }
 
     private void skip(int key) {
-        useBluetoothSound();
+        if (source != BLUETOOTH && !soundAsked && !silentSwitch && !demo()) {
+            // The phone gets the key after the switch, or the unit would drop it.
+            useBluetoothSound();
+            wantsPlaying = true;
+            waitingKey = key;
+            return;
+        }
+        pressNow();
         send(MUSIC_KEY, key);
     }
 
@@ -564,6 +641,7 @@ final class BtLink {
     /** The module sends artist and album as one text, "artist-#album". */
     private void setSong(String newTitle, String artistAndAlbum) {
         int cut = artistAndAlbum == null ? -1 : artistAndAlbum.lastIndexOf("-#");
+        if (newTitle != null && !newTitle.equals(title)) songsHeard++;
         title = newTitle;
         artist = cut < 0 ? artistAndAlbum : clean(artistAndAlbum.substring(0, cut));
         album = cut < 0 ? null : clean(artistAndAlbum.substring(cut + 2));
@@ -592,6 +670,18 @@ final class BtLink {
 
     private void setSource(int now) {
         soundAsked = false;
+        if (now == BLUETOOTH) {
+            silentSwitch = false;
+            if (wantsPlaying || waitingKey >= 0) {
+                main.removeCallbacks(settled);
+                main.postDelayed(settled, SWITCH_DONE_MS);
+            }
+        } else if (now > 0) {
+            // The person chose the radio or something else meanwhile.
+            main.removeCallbacks(settled);
+            wantsPlaying = false;
+            waitingKey = -1;
+        }
         if (alone && now != source) {
             if (now == BLUETOOTH) send(MUSIC_KEY, KEY_PLAY_PAUSE);
             else if (source == BLUETOOTH) send(MUSIC_KEY, KEY_PAUSE);
@@ -652,7 +742,8 @@ final class BtLink {
             caller = secondCaller = null;
             contacts.clear();
             recentCalls.clear();
-            contactsLoading = listsAsked = soundAsked = false;
+            contactsLoading = listsAsked = soundAsked = wantsPlaying = false;
+            waitingKey = -1;
             listsVersion++;
             phoneName = phoneAddress = title = artist = album = null;
             playing = false;
