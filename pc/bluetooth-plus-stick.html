@@ -52,6 +52,13 @@ p { margin:0 0 14px; color:var(--soft); max-width:70ch; }
 #preview .keys span:nth-child(2) { width:62px; height:62px; color:#0E1217; }
 #status { position:fixed; left:0; right:0; bottom:0; background:var(--raised); padding:13px 28px; }
 #status.bad { color:var(--bad); }
+dialog { background:var(--panel); color:var(--text); border:1px solid var(--raised); border-radius:14px; padding:24px; width:min(440px,92vw); }
+dialog::backdrop { background:#000000a0; }
+dialog label { display:block; margin-bottom:14px; font-weight:600; }
+dialog input { background:var(--bg) !important; margin-bottom:10px; }
+#askProblem { color:var(--bad); }
+#askProblem:empty { display:none; }
+dialog .bar { margin:8px 0 0; }
 .drop { outline:3px dashed var(--accent); outline-offset:-10px; }
 #welcome { max-width:620px; margin:8vh auto; }
 #welcome h2 { font-size:30px; margin:0 0 12px; text-wrap:balance; }
@@ -132,6 +139,14 @@ p { margin:0 0 14px; color:var(--soft); max-width:70ch; }
   </section>
 </main>
 <div id="status" role="status" hidden></div>
+<dialog id="ask">
+  <form method="dialog">
+    <label id="askWords" for="askName"></label>
+    <input type="text" id="askName" maxlength="80" autocomplete="off">
+    <p id="askProblem" role="alert"></p>
+    <div class="bar"><button class="main" id="askYes" value="yes"></button><button type="button" id="askNo">Cancel</button></div>
+  </form>
+</dialog>
 
 <script>
 'use strict';
@@ -156,13 +171,39 @@ function say(words, bad = false, stay = false) {
   if (!stay) statusTimer = setTimeout(() => { $('status').hidden = true; }, bad ? 9000 : 3500);
 }
 /** Runs one job at a time, so that two saves never mix. */
-let queue = Promise.resolve();
+let queue = Promise.resolve(), busy = 0;
 function job(work) {
-  queue = queue.then(work).catch(e => {
+  busy++;
+  queue = queue.then(work).finally(() => { busy--; }).catch(e => {
     console.error(e);
     say(e.name === 'QuotaExceededError' ? 'The stick is full.' : e.name === 'NotFoundError' ? 'The stick was removed. Plug it in and choose it again.' : 'That didn\'t work: ' + e.message, true);
   });
   return queue;
+}
+/**
+ * Asks in the page itself, because some browsers and previews block pop-ups. Resolves to the text,
+ * or true for a plain question, or null when cancelled. The check returns what is wrong, or ''.
+ */
+function ask(words, yes, old = null, check = () => '') {
+  const box = $('ask'), field = $('askName'), named = old !== null;
+  $('askWords').textContent = words;
+  $('askYes').textContent = yes;
+  $('askProblem').textContent = '';
+  field.hidden = !named;
+  field.value = old || '';
+  return new Promise(done => {
+    const end = result => { box.onclose = null; box.close(); done(result); };
+    $('askNo').onclick = () => end(null);
+    box.onclose = () => done(null);
+    box.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const problem = named ? check(field.value.trim()) : '';
+      $('askProblem').textContent = problem;
+      if (!problem) end(named ? field.value.trim() : true);
+    };
+    box.showModal();
+    if (named) field.select(); else $('askNo').focus();
+  });
 }
 const button = (words, click, props = {}) => el('button', {type: 'button', textContent: words, onclick: click, ...props});
 /** A name that a FAT32 stick accepts. */
@@ -325,8 +366,8 @@ function star(s) {
   });
 }
 
-function deleteSong(s) {
-  if (!confirm(`Delete "${s.title}" from the stick? This can't be undone.`)) return;
+async function deleteSong(s) {
+  if (!await ask(`Delete "${s.title}" from the stick? This can't be undone.`, 'Delete')) return;
   job(async () => {
     await s.dir.removeEntry(s.file);
     songs = songs.filter(x => x !== s);
@@ -400,17 +441,19 @@ async function saveList(l) {
   await write(dirs.Playlists, l.file, text);
 }
 
-function askName(words, old) {
-  const name = prompt(words, old || '');
-  if (!name || !name.trim() || name.trim() === old) return null;
-  const s = safe(name);
-  if (lists.some(l => l.name.toLowerCase() === s.toLowerCase() && l.name !== old) || s.toLowerCase() === 'favorites') { say('There is already a list with that name.', true); return null; }
-  return s;
+async function askName(words, yes, old) {
+  const name = await ask(words, yes, old, text => {
+    const s = safe(text).toLowerCase();
+    return !text ? 'Please type a name.'
+      : s === 'favorites' || lists.some(l => l.name.toLowerCase() === s && l.name !== old) ? 'There is already a list with that name.' : '';
+  });
+  return name === null || safe(name) === old ? null : safe(name);
 }
 
-$('newList').onclick = () => {
-  const name = askName('Name of the playlist');
+$('newList').onclick = async () => {
+  const name = await askName('Name of the playlist', 'Create', '');
   if (!name) return;
+  if (busy) say('The playlist is made as soon as the copying ends.', false, true);
   job(async () => {
     const l = {name, file: name + '.m3u8', songs: []};
     await saveList(l);
@@ -418,10 +461,11 @@ $('newList').onclick = () => {
     lists.sort(byName);
     current = l;
     draw();
+    say(`Playlist "${name}" is ready. Add songs to it.`);
   });
 };
-$('renameList').onclick = () => {
-  const l = current, name = askName('New name', l.name);
+$('renameList').onclick = async () => {
+  const l = current, name = await askName('New name', 'Rename', l.name);
   if (!name) return;
   job(async () => {
     const old = l.file;
@@ -433,9 +477,9 @@ $('renameList').onclick = () => {
     draw();
   });
 };
-$('deleteList').onclick = () => {
+$('deleteList').onclick = async () => {
   const l = current;
-  if (!confirm(`Delete the playlist "${l.name}"? The songs stay on the stick.`)) return;
+  if (!await ask(`Delete the playlist "${l.name}"? The songs stay on the stick.`, 'Delete')) return;
   job(async () => {
     await dirs.Playlists.removeEntry(l.file);
     lists = lists.filter(x => x !== l);
@@ -511,10 +555,10 @@ $('tPicture').onchange = e => {
 };
 $('noPicture').onclick = () => setPicture(null);
 
-$('themeForm').onsubmit = e => {
+$('themeForm').onsubmit = async e => {
   e.preventDefault();
   const name = $('tName').value.trim() || 'My theme', stem = safe(name);
-  if (themes.some(t => t.name.toLowerCase() === stem.toLowerCase()) && !confirm(`Replace the theme "${stem}"?`)) return;
+  if (themes.some(t => t.name.toLowerCase() === stem.toLowerCase()) && !await ask(`Replace the theme "${stem}"?`, 'Replace')) return;
   job(async () => {
     const lines = ['name=' + name, ...Object.keys(COLORS).map(k => `${k}=${color(k)}`), 'corners=' + $('tCorners').value, 'covercolors=' + ($('tCover').checked ? 'on' : 'off')];
     if (picture) {
@@ -546,8 +590,8 @@ function drawThemes() {
   drawPreview();
   $('themeRows').replaceChildren(...themes.map(t => el('li', {}, el('div', {}, el('b', {textContent: t.name})),
     button('Edit', () => editTheme(t)),
-    button('Delete', () => {
-      if (!confirm(`Delete the theme "${t.name}"?`)) return;
+    button('Delete', async () => {
+      if (!await ask(`Delete the theme "${t.name}"?`, 'Delete')) return;
       job(async () => { await dirs.Themes.removeEntry(t.file); await readAll(); });
     }, {className: 'quiet'}))));
 }
@@ -588,8 +632,8 @@ function addFilms(files) {
 
 function drawVideos() {
   $('videoRows').replaceChildren(...videos.map(v => el('li', {}, el('div', {}, el('b', {textContent: v.name}), el('small', {textContent: (v.size / 1048576).toFixed(1) + ' MB'})),
-    button('Delete', () => {
-      if (!confirm(`Delete "${v.name}" from the stick? This can't be undone.`)) return;
+    button('Delete', async () => {
+      if (!await ask(`Delete "${v.name}" from the stick? This can't be undone.`, 'Delete')) return;
       job(async () => { await dirs.Videos.removeEntry(v.name); await readAll(); });
     }, {className: 'quiet'}))));
   if (!videos.length) $('videoRows').append(none('No videos yet.'));
