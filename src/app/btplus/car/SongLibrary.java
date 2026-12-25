@@ -367,6 +367,20 @@ final class SongLibrary {
 
     /** False when the file can't be read, which may only be so now. */
     private static boolean readTags(Song s) {
+        if (Flac.is(s.file)) {
+            try {
+                Flac f = Flac.read(s.file, false);
+                if (f != null && f.name("TITLE") != null) {
+                    s.title = f.name("TITLE");
+                    if (f.name("ARTIST") != null) s.artist = f.name("ARTIST");
+                    s.album = f.name("ALBUM");
+                    s.words = null;
+                    return true;
+                }
+            } catch (IOException damaged) {
+                // Android may still read it.
+            }
+        }
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(s.file.getPath());

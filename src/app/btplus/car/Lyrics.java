@@ -89,14 +89,10 @@ final class Lyrics {
                 List<Lyrics> found = id3(f, h[3], h[5], size);
                 if (!found.isEmpty()) return found;
                 // Some FLAC files carry an ID3 tag in front.
-                f.seek(10L + size);
-                byte[] next = new byte[4];
-                if (f.read(next) == 4 && "fLaC".equals(new String(next, LATIN))) return flac(f);
-                return found;
+                return flac(song);
             }
             if (start.startsWith("fLaC")) {
-                f.seek(4);
-                return flac(f);
+                return flac(song);
             }
             List<Lyrics> found = new ArrayList<Lyrics>();
             if (start.startsWith("ftyp", 4)) mp4(f, 0, f.length(), 0, found);
@@ -247,35 +243,15 @@ final class Lyrics {
 
     // ---- FLAC and M4A --------------------------------------------------------------------
 
-    private static List<Lyrics> flac(RandomAccessFile f) throws IOException {
+    private static List<Lyrics> flac(File song) throws IOException {
         List<Lyrics> found = new ArrayList<Lyrics>();
-        for (int block = 0; block < 128; block++) {
-            int kind = f.readUnsignedByte(), size = f.readUnsignedByte() << 16 | f.readUnsignedShort();
-            if ((kind & 127) == 4) {
-                byte[] d = new byte[size];
-                f.readFully(d);
-                int at = 4 + little(d, 0), count = little(d, at);
-                at += 4;
-                for (int i = 0; i < count && at + 4 <= d.length; i++) {
-                    int n = little(d, at);
-                    String s = new String(d, at + 4, n, UTF8);
-                    at += 4 + n;
-                    int is = s.indexOf('=');
-                    if (is > 0 && s.substring(0, is).toUpperCase(Locale.US).contains("LYRICS")) {
-                        Lyrics l = parse(s.substring(is + 1));
-                        if (l != null) found.add(l);
-                    }
-                }
-                return found;
-            }
-            f.skipBytes(size);
-            if ((kind & 128) != 0) break;
+        Flac f = Flac.read(song, false);
+        if (f == null) return found;
+        for (String[] n : f.names) {
+            Lyrics l = n[0].contains("LYRICS") ? parse(n[1]) : null;
+            if (l != null) found.add(l);
         }
         return found;
-    }
-
-    private static int little(byte[] b, int at) {
-        return b[at] & 255 | (b[at + 1] & 255) << 8 | (b[at + 2] & 255) << 16 | (b[at + 3] & 255) << 24;
     }
 
     /** Walks down moov, udta, meta and ilst to the lyrics. */

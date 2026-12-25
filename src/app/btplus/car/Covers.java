@@ -271,6 +271,14 @@ final class Covers {
 
     /** The picture in a song, an empty array when it has none, or null when the song can't be read. */
     private static byte[] inside(File song) {
+        if (Flac.is(song)) {
+            try {
+                Flac f = Flac.read(song, true);
+                if (f != null && f.picture() != null) return f.picture();
+            } catch (IOException damaged) {
+                // Android may still read it.
+            }
+        }
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
             r.setDataSource(song.getPath());

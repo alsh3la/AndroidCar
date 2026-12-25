@@ -1,4 +1,4 @@
-25
-0.25
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.25.apk
-Start animation in two styles, spoken welcome, setup saved on the USB stick, and full call screens for unknown and private numbers.
+26
+0.26
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.26.apk
+FLAC covers: also when an ID3 tag stands in front of the song, or when the picture is kept among the names.

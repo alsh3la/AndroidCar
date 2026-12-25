@@ -95,6 +95,8 @@ final class SongCache {
             String root = root(own);
             if (root != null && path.startsWith(root + "/")) path = path.substring(root.length());
         }
+        // Read again once: older versions didn't find every FLAC cover, and saved that there was none.
+        if (Flac.is(f)) path += "|2";
         try {
             byte[] d = MessageDigest.getInstance("MD5").digest((path + "|" + f.length() + "|" + f.lastModified()).getBytes("UTF-8"));
             StringBuilder b = new StringBuilder();
