@@ -394,7 +394,12 @@ final class Words {
                 "Heavy showers", "زخات غزيرة",
                 "Snow", "ثلج",
                 "Storm", "عاصفة رعدية",
-                "Storm with hail", "عاصفة مع برد"
+                "Storm with hail", "عاصفة مع برد",
+                "Home page panels", "لوحات الصفحة الرئيسية",
+                "Hide the background behind icons, contacts or the music player.", "أخفِ الخلفية وراء الأيقونات أو جهات الاتصال أو مشغل الموسيقى.",
+                "Hide the background of", "إخفاء خلفية",
+                "App icons", "أيقونات التطبيقات",
+                "Music player", "مشغل الموسيقى"
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

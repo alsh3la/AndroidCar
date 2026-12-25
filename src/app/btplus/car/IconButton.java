@@ -14,7 +14,7 @@ final class IconButton extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int icon, circle, sign;
-    private float part = 0.52f, scale = 1;
+    private float part, scale = 1;
     private boolean pressed;
     private Motion motion;
 
@@ -82,6 +82,8 @@ final class IconButton extends View {
             paint.setColor(sign);
             c.drawCircle(cx, cy, s * 0.46f, paint);
         }
-        Signs.draw(c, icon, cx, cy, s * part, sign, paint);
+        // Play and pause are the main button, so their signs are a little larger.
+        float fill = part > 0 ? part : icon == PLAY || icon == PAUSE ? 0.62f : 0.52f;
+        Signs.draw(c, icon, cx, cy, s * fill, sign, paint);
     }
 }

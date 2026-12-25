@@ -213,7 +213,22 @@ final class SongsPage {
         left.addView(list, look.fillBelow(10));
         root.addView(left, new LinearLayout.LayoutParams(0, Look.FILL, 1));
 
-        panel = look.column();
+        // On a lower screen or with larger letters the cover gives way, so the buttons below it are never cut off.
+        panel = new LinearLayout(look.context) {
+            @Override
+            protected void onMeasure(int w, int h) {
+                ViewGroup.LayoutParams p = art.getLayoutParams();
+                int full = look.px(ART);
+                p.width = p.height = full;
+                if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
+                    super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    int over = getMeasuredHeight() - MeasureSpec.getSize(h);
+                    if (over > 0) p.width = p.height = Math.max(look.px(60), full - over);
+                }
+                super.onMeasure(w, h);
+            }
+        };
+        panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
         art = new ArtView(look.context);
         art.tint(background);

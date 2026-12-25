@@ -850,6 +850,11 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 }
             })), look.wide(12));
         }
+        page.addView(look.setting(Words.of("Home page panels"), note("Hide the background behind icons, contacts or the music player."),
+                action(Words.of("Choose"), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { choosePanels(); }
+                })), look.wide(12));
         final Toggle motion = new Toggle(this, look.accent);
         motion.show(Motion.on(this), Words.of("Smooth movement"));
         motion.setOnClickListener(new View.OnClickListener() {
@@ -1209,6 +1214,24 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         TextView t = look.button(words, false);
         t.setOnClickListener(l);
         return t;
+    }
+
+    private void choosePanels() {
+        final boolean[] hidden = new boolean[HomePage.PARTS.length];
+        String[] names = new String[hidden.length];
+        for (int i = 0; i < hidden.length; i++) {
+            hidden[i] = HomePage.clear(this, i);
+            names[i] = Words.of(HomePage.PART_NAMES[i]);
+        }
+        new AlertDialog.Builder(this).setTitle(Words.of("Hide the background of"))
+                .setMultiChoiceItems(names, hidden, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int i, boolean checked) {
+                        hidden[i] = checked;
+                        HomePage.setClear(MainActivity.this, hidden);
+                    }
+                })
+                .setPositiveButton(Words.of("Done"), null).show();
     }
 
     private void askName() {

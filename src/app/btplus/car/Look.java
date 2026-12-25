@@ -46,10 +46,13 @@ final class Look {
         corners = theme.corners;
         int choice = accentChoice(c);
         accent = choice == THEME_ACCENT ? theme.accent : ACCENTS[choice];
-        // Sizes are drawn for 1024 x 560 and scaled to the real screen: these units often
+        // Sizes are drawn for 1024 x 576 and scaled to the real screen: these units often
         // report a wrong density.
         DisplayMetrics m = c.getResources().getDisplayMetrics();
-        unit = Math.min(m.widthPixels / 1024f, m.heightPixels / 560f);
+        // The status bar takes a part of the height, more on some screens than on others.
+        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int bar = id == 0 ? 0 : c.getResources().getDimensionPixelSize(id);
+        unit = Math.min(m.widthPixels / 1024f, (m.heightPixels - bar) / 576f);
     }
 
     static int accentChoice(Context c) {

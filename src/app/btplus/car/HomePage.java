@@ -1,8 +1,10 @@
 package app.btplus.car;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -13,6 +15,10 @@ import java.util.List;
 /** The home page: the time, the song, people to call and buttons for other apps. */
 final class HomePage {
     private static final int ART = 206, PEOPLE = 4;
+    /** The parts of the page whose panels can be hidden, as they are saved. */
+    static final String[] PARTS = {"clearApps", "clearPeople", "clearMusic"},
+            PART_NAMES = {"App icons", "Contacts", "Music player"};
+    private static final int APPS = 0, CONTACTS = 1, MUSIC = 2;
 
     private final Look look;
     private final Context context;
@@ -44,7 +50,6 @@ final class HomePage {
         top.addView(when, new LinearLayout.LayoutParams(0, Look.FILL, 1));
 
         LinearLayout song = look.row();
-        song.setBackground(look.card(18));
         int pad = look.px(14);
         song.setPadding(pad, pad, pad, pad);
         ArtView art = new ArtView(context);
@@ -87,6 +92,7 @@ final class HomePage {
             public void onClick(View v) { NowPlaying.next(context); }
         });
         Swipe.on(art, previous, next);
+        panel(song, MUSIC, 18);
         top.addView(song, look.at(look.px(560), Look.WRAP, 0, 20, 0));
         root.addView(top, look.wide(0));
 
@@ -97,6 +103,28 @@ final class HomePage {
     }
 
     View view() { return root; }
+
+    static boolean clear(Context c, int part) {
+        return c.getSharedPreferences("look", Context.MODE_PRIVATE).getBoolean(PARTS[part], false);
+    }
+
+    static void setClear(Context c, boolean[] parts) {
+        SharedPreferences.Editor e = c.getSharedPreferences("look", Context.MODE_PRIVATE).edit();
+        for (int i = 0; i < PARTS.length; i++) e.putBoolean(PARTS[i], parts[i]);
+        e.apply();
+    }
+
+    /** The panel behind a part. A hidden one still shows where it is touched, and its words get a shadow to stay readable. */
+    private void panel(View v, int part, float radius) {
+        boolean clear = clear(context, part);
+        v.setBackground(clear ? look.round(0, radius) : look.card(radius));
+        if (clear) shade(v);
+    }
+
+    private void shade(View v) {
+        if (v instanceof TextView) ((TextView) v).setShadowLayer(look.px(5), 0, look.px(1), 0xE0000000);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) shade(((ViewGroup) v).getChildAt(i));
+    }
 
     void update() {
         String song = NowPlaying.title(context);
@@ -132,13 +160,13 @@ final class HomePage {
             LinearLayout b = look.row();
             b.setGravity(Gravity.CENTER);
             b.setPadding(look.px(8), 0, look.px(16), 0);
-            b.setBackground(look.card(32));
             Avatar face = new Avatar(context);
             face.show(p.name);
             b.addView(face, look.at(look.px(46), look.px(46), 0, 0, 12));
             TextView name = look.text(p.label(), 22, Look.TEXT, true);
             Look.oneLine(name);
             b.addView(name, look.at(Look.WRAP, Look.WRAP, 0, 0, 0));
+            panel(b, CONTACTS, 32);
             b.setContentDescription(Words.of("Call ") + p.label());
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -162,7 +190,7 @@ final class HomePage {
         Look.oneLine(b);
         Look.center(b);
         b.setPadding(look.px(14), 0, look.px(14), 0);
-        b.setBackground(look.card(32));
+        panel(b, CONTACTS, 32);
         return b;
     }
 
@@ -187,7 +215,7 @@ final class HomePage {
             LinearLayout t = AppsPage.tile(look, 58);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
             ((TextView) t.getChildAt(1)).setText(a.name);
-            t.setBackground(look.card(18));
+            panel(t, APPS, 18);
             t.setContentDescription(a.name);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -198,7 +226,7 @@ final class HomePage {
         LinearLayout t = AppsPage.tile(look, 58);
         ((ImageView) t.getChildAt(0)).setImageDrawable(new SignIcon(Signs.GRID, look.accent));
         ((TextView) t.getChildAt(1)).setText(Words.of("All apps"));
-        t.setBackground(look.card(18));
+        panel(t, APPS, 18);
         t.setContentDescription(Words.of("All apps"));
         t.setOnClickListener(allApps);
         apps.addView(t, slot(i));
