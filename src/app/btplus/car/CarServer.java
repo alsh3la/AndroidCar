@@ -1,6 +1,8 @@
 package app.btplus.car;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -9,6 +11,7 @@ import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -57,7 +60,15 @@ import java.util.concurrent.Executors;
  * PUT  /videos?name=a.mp4          a video for the idle screen
  * POST /open?url=https://...       opens a web page here
  * POST /navigate?to=...&name=...    shows the way to an address or "latitude,longitude"; as=home or as=work saves it instead
+ *                                  Answers {"route": "...", "name": "..."} when the person chose the phone for directions.
+ *                                  With &saved=home or saved=work instead of a place, it goes there; 409 until that is set.
+ * POST /turn?in=300+m&street=..&arrive=..&angle=90&kind=turn   the next turn of the phone's directions; kind is turn,
+ *                                  roundabout or arrive. Answers {"stop": true} when they were stopped here. With &end=1 they are over.
+ * GET  /clip, PUT /clip            the text that was copied here, or for here
+ * PUT  /wallpaper                  a picture for behind the pages; POST /wallpaper?off=1 removes it
+ * GET  /lists                      ["name", ...] the playlists here; POST /play?list=name plays one, and without a name goes on
  * POST /location?lat=..&lon=..&acc=..&speed=..&course=..&alt=..   this unit's location; 409 until Android allows it
+ *                                  Every answer to /orders can hold "car": [latitude, longitude, meters], where this unit is.
  * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
@@ -66,7 +77,7 @@ final class CarServer {
     static final int PORT = 8787;
     private static final String SERVICE = "_btplus._tcp";
     private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
-    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = 1L << 30, KEEP_FREE = 100L << 20;
+    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_CLIP = 256 << 10, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = 1L << 30, KEEP_FREE = 100L << 20;
     private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
 
     private static CarServer instance;
@@ -87,7 +98,12 @@ final class CarServer {
     private int wrong;
     private volatile int received;
 
-    private CarServer(Context c) { context = c; }
+    private final ClipboardManager clipboard;
+
+    private CarServer(Context c) {
+        context = c;
+        clipboard = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+    }
 
     private SharedPreferences prefs() { return context.getSharedPreferences("car", Context.MODE_PRIVATE); }
 
@@ -375,7 +391,28 @@ final class CarServer {
             return "{}";
         }
         if (what.equals("POST /navigate")) {
-            navigate(asked.get("to"), asked.get("name"), asked.get("as"));
+            if (asked.containsKey("saved")) return goSaved(asked.get("saved"));
+            return navigate(asked.get("to"), asked.get("name"), asked.get("as"));
+        }
+        if (what.equals("POST /turn")) return turn(asked);
+        if (what.equals("GET /clip")) {
+            CharSequence copied = clipboard != null && clipboard.hasPrimaryClip() ? clipboard.getPrimaryClip().getItemAt(0).coerceToText(context) : null;
+            return new JSONObject().put("text", copied == null ? "" : copied.toString()).toString();
+        }
+        if (what.equals("GET /lists")) {
+            JSONArray names = new JSONArray();
+            for (SongLibrary.Playlist l : SongLibrary.get(context).playlists()) names.put(l.name);
+            return names.toString();
+        }
+        if (what.equals("POST /play")) {
+            playList(asked.get("list"));
+            return "{}";
+        }
+        if (what.equals("POST /wallpaper")) {
+            main.post(new Runnable() {
+                @Override
+                public void run() { Theme.removeWallpaper(context); }
+            });
             return "{}";
         }
         if (what.equals("POST /location")) {
@@ -399,6 +436,31 @@ final class CarServer {
             copy(in, out, length);
             if (!Covers.keep(context, title, asked.get("artist"), out.toByteArray())) throw new Refused(415, "not a picture");
             redraw();
+            return "{}";
+        }
+        if (what.equals("PUT /wallpaper")) {
+            if (length > LARGEST_COVER) throw new Refused(413, "too big");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            if (!Theme.keepWallpaper(context, out.toByteArray())) throw new Refused(415, "not a picture");
+            main.post(new Runnable() {
+                @Override
+                public void run() { Theme.wallpaperChanged(context); }
+            });
+            return "{}";
+        }
+        if (what.equals("PUT /clip")) {
+            if (length > LARGEST_CLIP) throw new Refused(413, "too long");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            final String text = new String(out.toByteArray(), "UTF-8");
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("iPhone", text));
+                    Toast.makeText(context, Words.of("Copied from your iPhone. Hold a text field to paste."), Toast.LENGTH_LONG).show();
+                }
+            });
             return "{}";
         }
         if (what.equals("PUT /lyrics")) {
@@ -490,7 +552,91 @@ final class CarServer {
 
     // ---- Navigation ------------------------------------------------------------------------
 
-    private void navigate(String to, String name, String as) throws IOException {
+    private String goSaved(String which) throws Exception {
+        if (!Places.HOME.equals(which) && !Places.WORK.equals(which)) throw new Refused(400, "unknown");
+        Places.Place p = Places.saved(context, which);
+        if (p == null) throw new Refused(409, "not set");
+        return go(p);
+    }
+
+    /** Starts the way there, or tells the phone to find it. */
+    private String go(Places.Place p) throws Exception {
+        if (Places.byPhone(context)) {
+            Places.remember(context, p);
+            redraw();
+            return new JSONObject().put("route", p.to).put("name", p.name).toString();
+        }
+        if (!Places.go(context, p)) throw new Refused(501, "no map app");
+        redraw();
+        return "{}";
+    }
+
+    /** Asks the phone for the way. False when Grim isn't listening. */
+    boolean route(Places.Place p) {
+        synchronized (orders) {
+            if (!listening()) return false;
+            try {
+                order = new JSONObject().put("do", "route").put("to", p.to).put("name", p.name);
+            } catch (org.json.JSONException never) {
+                return false;
+            }
+            orders.notifyAll();
+        }
+        UsbLog.add("phone link: asked for directions");
+        return true;
+    }
+
+    private String turn(Map<String, String> asked) throws Exception {
+        if (asked.containsKey("end")) {
+            main.post(new Runnable() {
+                @Override
+                public void run() { Guide.phoneEnded(); }
+            });
+            return "{}";
+        }
+        if (Guide.takeStop()) return "{\"stop\":true}";
+        final Guide.Turn t = new Guide.Turn();
+        t.distance = brief(asked.get("in"));
+        t.street = brief(asked.get("street"));
+        t.arrival = brief(asked.get("arrive"));
+        if (t.distance == null && t.street == null) throw new Refused(400, "no turn");
+        String kind = asked.get("kind");
+        t.sign = "arrive".equals(kind) ? SignIcon.alone(Signs.PIN, Look.TEXT, 240)
+                : new TurnSign((float) Math.max(-180, Math.min(180, number(asked, "angle", 0))), "roundabout".equals(kind), Look.TEXT);
+        t.source = Words.of("From your iPhone");
+        main.post(new Runnable() {
+            @Override
+            public void run() { Guide.told(context, t); }
+        });
+        return "{}";
+    }
+
+    private static String brief(String s) {
+        if (s == null || s.trim().isEmpty()) return null;
+        s = s.trim();
+        return s.length() > 200 ? s.substring(0, 200) : s;
+    }
+
+    private void playList(String name) throws IOException {
+        List<SongLibrary.Song> found = null;
+        if (name != null && !name.trim().isEmpty()) {
+            String wanted = SongLibrary.plain(name);
+            for (SongLibrary.Playlist l : SongLibrary.get(context).playlists()) {
+                if (SongLibrary.plain(l.name).equals(wanted)) found = l.songs;
+            }
+            if (found == null || found.isEmpty()) throw new Refused(409, "no such list");
+        }
+        final List<SongLibrary.Song> songs = found;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (songs != null) SongPlayer.get(context).play(songs, 0);
+                else if (!NowPlaying.playing(context)) NowPlaying.toggle(context);
+            }
+        });
+    }
+
+    private String navigate(String to, String name, String as) throws Exception {
         if (to == null || to.trim().isEmpty() || to.length() > 500) throw new Refused(400, "no place");
         Places.Place p = new Places.Place(name, to);
         if (to.matches("(?i)[a-z][a-z0-9+.-]*://.*")) {
@@ -499,13 +645,14 @@ final class CarServer {
             if (p == null) {
                 if (as != null) throw new Refused(400, "a link can't be saved");
                 open(to);
-                return;
+                return "{}";
             }
         }
         if (Places.HOME.equals(as) || Places.WORK.equals(as)) Places.save(context, as, p);
         else if (as != null) throw new Refused(400, "unknown");
-        else if (!Places.go(context, p)) throw new Refused(501, "no map app");
+        else return go(p);
         redraw();
+        return "{}";
     }
 
     private void locate(Map<String, String> asked) throws IOException {
@@ -531,7 +678,7 @@ final class CarServer {
 
     // ---- What is done here to the phone's song ---------------------------------------------
 
-    private static final long WAIT_MS = 20000, AWAY_MS = 4000;
+    private static final long WAIT_MS = 20000, MOVING_WAIT_MS = 6000, AWAY_MS = 4000, PHONE_LEFT_MS = 60000;
     private final Object orders = new Object();
     /** Counts the requests that wait, because only the newest one is still heard by the phone. */
     private int newest;
@@ -595,7 +742,10 @@ final class CarServer {
             this.told = told;
             waiting = true;
             if (other) redraw();
-            long until = System.currentTimeMillis() + WAIT_MS;
+            main.removeCallbacks(phoneLeft);
+            main.post(phoneCame);
+            // A moving car tells its place more often, so that the parking spot is right.
+            long until = System.currentTimeMillis() + (Whereabouts.moved() ? MOVING_WAIT_MS : WAIT_MS);
             while (me == newest && order == null && socket != null) {
                 long left = until - System.currentTimeMillis();
                 if (left <= 0) break;
@@ -604,13 +754,23 @@ final class CarServer {
             if (me != newest) return "{}";
             waiting = false;
             waitedAt = System.currentTimeMillis();
+            main.postDelayed(phoneLeft, PHONE_LEFT_MS);
             if (told) main.postDelayed(show, AWAY_MS + 200); // The name goes away with the phone.
-            if (order == null) return "{}";
-            String now = order.toString();
+            JSONObject now = order == null ? new JSONObject() : order;
             order = null;
-            return now;
+            JSONArray here = Whereabouts.now();
+            if (here != null) now.put("car", here);
+            return now.toString();
         }
     }
+
+    private final Runnable phoneCame = new Runnable() {
+        @Override
+        public void run() { Whereabouts.follow(context, true); }
+    }, phoneLeft = new Runnable() {
+        @Override
+        public void run() { Whereabouts.follow(context, false); }
+    };
 
     /** Between two requests the phone is still there. */
     private boolean listening() { return socket != null && (waiting || Math.abs(System.currentTimeMillis() - waitedAt) < AWAY_MS); }

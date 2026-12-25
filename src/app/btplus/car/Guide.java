@@ -41,7 +41,14 @@ public final class Guide extends NotificationListenerService {
         /** Any of them can be null. The distance can also be a word such as "Rerouting". */
         String distance, street, arrival;
         Drawable sign;
+        /** Who guides, as shown under the turn. */
+        String source = "Google Maps";
     }
+
+    /** Stands for the iPhone, where Google Maps has the key of its notification. */
+    private static final String PHONE = "phone";
+    private static final long PHONE_GONE_MS = 20000;
+    private static volatile boolean stopAsked;
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Turn now;
@@ -60,6 +67,48 @@ public final class Guide extends NotificationListenerService {
         boolean b = began && now != null;
         began = false;
         return b;
+    }
+
+    // ---- Directions from Grim on the iPhone ----------------------------------------------------
+
+    static boolean fromPhone() { return PHONE.equals(from); }
+
+    /** Takes the next turn from the phone. Call on the main thread. */
+    static void told(Context c, Turn t) {
+        main.removeCallbacks(phoneGone);
+        main.postDelayed(phoneGone, PHONE_GONE_MS);
+        boolean first = !fromPhone();
+        now = t;
+        version++;
+        if (!first) return;
+        from = PHONE;
+        began = true;
+        stopAsked = false;
+        UsbLog.add("guidance began from the phone");
+        if (!CallService.screenInFront) cover(c);
+    }
+
+    private static final Runnable phoneGone = new Runnable() {
+        @Override
+        public void run() { gone(PHONE); }
+    };
+
+    static void phoneEnded() {
+        main.removeCallbacks(phoneGone);
+        gone(PHONE);
+    }
+
+    /** The phone hears it with its next turn. */
+    static void stopPhone() {
+        stopAsked = true;
+        phoneEnded();
+    }
+
+    /** True once after the person stopped the directions here. */
+    static boolean takeStop() {
+        boolean s = stopAsked;
+        stopAsked = false;
+        return s;
     }
 
     static boolean allowed(Context c) {
@@ -113,6 +162,7 @@ public final class Guide extends NotificationListenerService {
 
     static void posted(final Context c, String key, Notification n) {
         if ((n.flags & Notification.FLAG_ONGOING_EVENT) == 0 || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (fromPhone()) return;
         boolean known = key.equals(from);
         Turn t = read(c, n);
         // Maps also has lasting notifications for downloads and for a shared location.

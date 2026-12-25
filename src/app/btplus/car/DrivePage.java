@@ -1,6 +1,8 @@
 package app.btplus.car;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.view.Gravity;
@@ -30,7 +32,7 @@ final class DrivePage {
     /** The next turn, over the cover while Google Maps guides. */
     private final LinearLayout guide;
     private final ImageView sign;
-    private final TextView distance, street, arrival;
+    private final TextView distance, street, arrival, source;
     private int guideShown = -1;
 
     DrivePage(final Look look, View background, View.OnClickListener close) {
@@ -72,13 +74,15 @@ final class DrivePage {
         arrival.setMaxLines(2);
         Look.center(arrival);
         guide.addView(arrival, look.wide(4));
-        TextView source = look.text("Google Maps", 18, Look.SOFT, false);
+        source = look.text("", 18, Look.SOFT, false);
         Look.center(source);
         guide.addView(source, look.wide(4));
-        guide.setContentDescription(Words.of("Open the map"));
         guide.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { Places.showGoogle(context); }
+            public void onClick(View v) {
+                if (Guide.fromPhone()) askStop();
+                else Places.showGoogle(context);
+            }
         });
         guide.setVisibility(View.GONE);
         frame.addView(guide, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
@@ -161,6 +165,18 @@ final class DrivePage {
         unit.setText(Words.of(Speed.miles(context) ? "mph" : "km/h"));
     }
 
+    private void askStop() {
+        new AlertDialog.Builder(context).setTitle(Words.of("Stop the directions?"))
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(Words.of("Stop"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int button) {
+                        Guide.stopPhone();
+                        showGuide();
+                    }
+                }).show();
+    }
+
     private void showGuide() {
         if (guideShown == Guide.version()) return;
         guideShown = Guide.version();
@@ -172,6 +188,8 @@ final class DrivePage {
         Look.put(distance, t.distance);
         street.setText(t.street == null ? "" : t.street);
         Look.put(arrival, t.arrival);
+        source.setText(t.source);
+        guide.setContentDescription(Words.of(Guide.fromPhone() ? "Stop the directions" : "Open the map"));
     }
 
     void update() {

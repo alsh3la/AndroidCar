@@ -357,7 +357,18 @@ final class Words {
                 "Allow reading the turns", "السماح بقراءة الانعطافات",
                 "This unit doesn't have that setting.", "هذا الإعداد غير موجود في الجهاز.",
                 "The next turn shows on the driving screen, while Google Maps guides in the background.", "يظهر الانعطاف التالي في شاشة القيادة بينما يعمل Google Maps في الخلفية.",
-                "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications.", "يمكن أن يعرض Bluetooth+ الانعطاف التالي بنفسه، فلا يحتاج الجهاز إلى رسم الخريطة. ولا يقرأ إلا إشعارات Google Maps."
+                "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications.", "يمكن أن يعرض Bluetooth+ الانعطاف التالي بنفسه، فلا يحتاج الجهاز إلى رسم الخريطة. ولا يقرأ إلا إشعارات Google Maps.",
+                "Your iPhone", "الآيفون",
+                "Grim isn't answering. Open it on your iPhone.", "‏Grim لا يستجيب. افتحه على الآيفون.",
+                "Type a place, or tap Home or Work.", "اكتب مكانًا أو اضغط المنزل أو العمل.",
+                "Your iPhone finds the way, and only the next turn shows here. Grim has to be open when it starts.", "يحدد الآيفون الطريق ويظهر هنا الانعطاف التالي فقط. يجب أن يكون Grim مفتوحًا عند البدء.",
+                "Stop the directions?", "إيقاف الإرشادات؟",
+                "Stop the directions", "إيقاف الإرشادات",
+                "Stop", "إيقاف",
+                "Wallpaper", "الخلفية",
+                "A picture from your iPhone.", "صورة من الآيفون.",
+                "Remove", "إزالة",
+                "Copied from your iPhone. Hold a text field to paste.", "نُسخ من الآيفون. اضغط مطولًا على حقل النص للصقه."
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

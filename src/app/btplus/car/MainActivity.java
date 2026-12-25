@@ -62,6 +62,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private TextView[] tabs;
     private TextView phoneStatus;
     private boolean statusSign;
+    private int themeShown;
 
     private ArtView art;
     private TextView title, artist, album, elapsed, total;
@@ -88,6 +89,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            if (themeShown != Theme.version()) {
+                build();
+                update();
+            }
             showPosition();
             if (Guide.takeBegan() && page != DRIVE && !bt.inCall()) {
                 idle.touched();
@@ -218,6 +223,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         root = look.column();
         root.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         root.setBackground(Theme.backdrop());
+        themeShown = Theme.version();
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
         bar = look.row();
@@ -282,7 +288,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 open(MAP);
                 tell("Set your home and work on the Map page first.");
             } else if (!Places.go(this, p)) {
-                tell("Install a map app first, such as Google Maps, Waze or Organic Maps.");
+                tell(Places.problem(this));
             }
         } else if (id.equals(Apps.DO + "night")) {
             boolean on = dim.getVisibility() == View.VISIBLE;
@@ -809,6 +815,15 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Night mode"), null, night), look.wide(12));
+        if (Theme.hasWallpaper(this)) {
+            page.addView(look.setting(Words.of("Wallpaper"), note("A picture from your iPhone."), action(Words.of("Remove"), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Theme.removeWallpaper(MainActivity.this);
+                    rebuildSetup();
+                }
+            })), look.wide(12));
+        }
         final Toggle motion = new Toggle(this, look.accent);
         motion.show(Motion.on(this), Words.of("Smooth movement"));
         motion.setOnClickListener(new View.OnClickListener() {

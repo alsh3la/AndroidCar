@@ -18,7 +18,7 @@ import java.util.List;
 final class Places {
     static final String HOME = "home", WORK = "work";
     private static final int MOST_RECENT = 12;
-    private static final String GOOGLE = Guide.MAPS, WAZE = "com.waze";
+    private static final String GOOGLE = Guide.MAPS, PHONE = "phone", WAZE = "com.waze";
     private static final String NUMBER = "-?\\d{1,3}(\\.\\d+)?";
 
     static final class Place {
@@ -96,7 +96,7 @@ final class Places {
         write(c, l);
     }
 
-    private static void remember(Context c, Place p) {
+    static void remember(Context c, Place p) {
         for (String w : new String[]{HOME, WORK}) {
             Place s = saved(c, w);
             if (s != null && s.to.equals(p.to)) return;
@@ -124,7 +124,20 @@ final class Places {
             for (MapApp a : l) twice |= a.id.equals(id);
             if (!twice) l.add(new MapApp(id, i.activityInfo.applicationInfo.loadLabel(m).toString()));
         }
+        // The iPhone is offered last, so it is only used without being chosen when there is nothing else.
+        CarServer phone = CarServer.get(c);
+        if (phone.on() && phone.phones() > 0) l.add(new MapApp(PHONE, Words.of("Your iPhone")));
         return l;
+    }
+
+    static boolean byPhone(Context c) {
+        MapApp a = mapApp(c);
+        return a != null && a.id.equals(PHONE);
+    }
+
+    /** Why directions couldn't start. */
+    static String problem(Context c) {
+        return byPhone(c) ? "Grim isn't answering. Open it on your iPhone." : "Install a map app first, such as Google Maps, Waze or Organic Maps.";
     }
 
     /** The chosen map app, or a likely one until the person chooses. Null when the unit has none. */
@@ -146,6 +159,7 @@ final class Places {
     static boolean go(Context c, Place p) {
         remember(c, p);
         MapApp a = mapApp(c);
+        if (a != null && a.id.equals(PHONE)) return CarServer.get(c).route(p);
         String to = Uri.encode(p.to);
         if (a != null && start(c, new Intent(Intent.ACTION_VIEW, Uri.parse(link(a.id, p.to))).setPackage(a.id))) {
             UsbLog.add("navigation asked from " + a.id);

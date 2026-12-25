@@ -50,6 +50,42 @@ final class Theme {
 
     private static Theme now;
     private static Bitmap nowPicture;
+    private static int version;
+
+    /** Changes when a wallpaper comes or goes. */
+    static int version() { return version; }
+
+    static boolean hasWallpaper(Context c) { return wallpaperFile(c).isFile(); }
+
+    private static File wallpaperFile(Context c) { return new File(c.getFilesDir(), "wallpaper"); }
+
+    /** Keeps a picture from the phone. It goes before the picture of any theme. False when it isn't one. */
+    static boolean keepWallpaper(Context c, byte[] b) throws IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(b, 0, b.length, o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return false;
+        File part = new File(c.getFilesDir(), "wallpaper.part");
+        FileOutputStream out = new FileOutputStream(part);
+        try {
+            out.write(b);
+            out.getFD().sync();
+        } finally {
+            out.close();
+        }
+        return part.renameTo(wallpaperFile(c));
+    }
+
+    static void removeWallpaper(Context c) {
+        wallpaperFile(c).delete();
+        wallpaperChanged(c);
+    }
+
+    /** Call on the main thread. */
+    static void wallpaperChanged(Context c) {
+        load(c);
+        version++;
+    }
 
     private Theme() {}
 
@@ -206,7 +242,8 @@ final class Theme {
         else for (Theme o : OWN) if (o.name.equals(name)) t = o;
         now = t == null ? OWN[0] : t;
         File f = pictureFile(c);
-        nowPicture = text != null && f.isFile() ? decode(f) : null;
+        nowPicture = hasWallpaper(c) ? decode(wallpaperFile(c)) : null;
+        if (nowPicture == null && text != null && f.isFile()) nowPicture = decode(f);
     }
 
     private static File pictureFile(Context c) { return new File(c.getFilesDir(), "theme-picture"); }

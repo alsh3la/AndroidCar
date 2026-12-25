@@ -83,7 +83,8 @@ final class MapPage {
         app.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (!Places.open(context)) say("Install a map app first, such as Google Maps, Waze or Organic Maps.");
+                if (Places.byPhone(context)) say("Type a place, or tap Home or Work.");
+                else if (!Places.open(context)) say(Places.problem(context));
             }
         });
         side.addView(app, look.at(Look.FILL, look.px(72), 6, 0, 0));
@@ -154,7 +155,7 @@ final class MapPage {
     }
 
     private void go(Places.Place p) {
-        if (!Places.go(context, p)) say("Install a map app first, such as Google Maps, Waze or Organic Maps.");
+        if (!Places.go(context, p)) say(Places.problem(context));
         update();
     }
 
@@ -248,10 +249,11 @@ final class MapPage {
 
     /** Called every second. */
     void tick() {
-        boolean google = false, reads = Guide.allowed(context);
+        boolean google = false, iphone = Places.byPhone(context), reads = Guide.allowed(context);
         Places.MapApp chosen = Places.mapApp(context);
         if (chosen != null) google = chosen.id.equals(Guide.MAPS);
-        Look.put(turns, !google ? null : Words.of(reads ? "The next turn shows on the driving screen, while Google Maps guides in the background."
+        Look.put(turns, iphone ? Words.of("Your iPhone finds the way, and only the next turn shows here. Grim has to be open when it starts.")
+                : !google ? null : Words.of(reads ? "The next turn shows on the driving screen, while Google Maps guides in the background."
                 : "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications."));
         readTurns.setVisibility(google && !reads ? View.VISIBLE : View.GONE);
         boolean phone = PhoneGps.on(), allowed = PhoneGps.allowed(context), location = PhoneGps.locationOn(context);
