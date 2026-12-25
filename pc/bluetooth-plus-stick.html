@@ -91,9 +91,10 @@ dialog .bar { margin:8px 0 0; }
     <div class="bar">
       <label class="file main">Add songs<input type="file" id="addSongs" multiple accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma,.lrc"></label>
       <button id="addFolder">Add a folder</button>
+      <button id="refresh">Refresh</button>
       <input type="search" id="findSongs" placeholder="Search songs" aria-label="Search songs">
     </div>
-    <p>You can also drag files or folders onto this page. A star adds a song to Favorites in the car.</p>
+    <p>You can also drag files or folders onto this page. For a big collection, copying with File Explorer into <b>Bluetooth+ › Music</b> on the stick is faster: do that, then press Refresh. A star adds a song to Favorites in the car.</p>
     <ul class="rows" id="songRows"></ul>
   </section>
 
@@ -261,7 +262,12 @@ function use(root) {
 
 async function readAll() {
   songs = [];
-  await walk(dirs.Music, '');
+  const found = [];
+  await walk(dirs.Music, '', found);
+  let next = 0;
+  await Promise.all(Array.from({length: 8}, async () => {
+    while (next < found.length) { const f = found[next++]; songs.push(await song(f.dir, f.handle, f.path)); }
+  }));
   songs.sort(byTitle);
   lists = [];
   for await (const h of dirs.Playlists.values()) {
@@ -288,26 +294,35 @@ async function readAll() {
 
 const byTitle = (a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path);
 
-async function walk(dir, path) {
+async function walk(dir, path, into) {
   for await (const h of dir.values()) {
     if (h.name.startsWith('.')) continue;
-    if (h.kind === 'directory') await walk(h, path + h.name + '/');
-    else if (AUDIO.test(h.name)) songs.push(await song(dir, h, path + h.name));
+    if (h.kind === 'directory') await walk(h, path + h.name + '/', into);
+    else if (AUDIO.test(h.name)) into.push({dir, handle: h, path: path + h.name});
   }
 }
+
+/** The tags read so far, so that adding one song doesn't read the whole stick again. */
+const known = new Map();
 
 async function song(dir, handle, path) {
   const stem = bare(handle.name), dash = stem.indexOf(' - ');
   const s = {path, dir, file: handle.name, title: dash > 0 ? stem.slice(dash + 3) : stem, artist: dash > 0 ? stem.slice(0, dash) : '', lyrics: false};
   if (/\.mp3$/i.test(handle.name)) {
-    try { Object.assign(s, await tags(await handle.getFile())); } catch { /* The file name stands in. */ }
+    try {
+      const file = await handle.getFile(), key = [path, file.size, file.lastModified].join('|');
+      if (!known.has(key)) known.set(key, await tags(file));
+      Object.assign(s, known.get(key));
+    } catch { /* The file name stands in. */ }
   }
   return s;
 }
 
 /** Title, artist and whether there are lyrics, from the ID3 tag of an MP3. */
 async function tags(file) {
-  const bytes = async (from, n) => new Uint8Array(await file.slice(from, from + n).arrayBuffer());
+  // One larger read covers most tags. What lies behind a big cover is read on its own.
+  const first = new Uint8Array(await file.slice(0, 32768).arrayBuffer());
+  const bytes = async (from, n) => from + n <= first.length ? first.slice(from, from + n) : new Uint8Array(await file.slice(from, from + n).arrayBuffer());
   const head = await bytes(0, 10), found = {};
   if (String.fromCharCode(...head.slice(0, 3)) !== 'ID3' || head[3] < 3) return found;
   const safeInt = b => b[0] << 21 | b[1] << 14 | b[2] << 7 | b[3], int = b => (b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) >>> 0;
@@ -380,6 +395,11 @@ async function deleteSong(s) {
 // ---- Adding songs -------------------------------------------------------------------------
 
 $('addSongs').onchange = e => { addFiles([...e.target.files].map(file => ({file, path: []}))); e.target.value = ''; };
+$('refresh').onclick = () => job(async () => {
+  say('Reading the stick…', false, true);
+  await readAll();
+  say(`Found ${songs.length} ${songs.length === 1 ? 'song' : 'songs'}.`);
+});
 $('addFolder').onclick = async () => {
   let dir;
   try { dir = await window.showDirectoryPicker({id: 'music'}); } catch { return; }
@@ -400,14 +420,17 @@ function addFiles(items) {
   const wanted = items.filter(i => AUDIO.test(i.file.name) || BESIDE.test(i.file.name));
   if (!wanted.length) { say('No songs found there.', true); return; }
   job(async () => {
-    let done = 0, fresh = 0;
+    const all = wanted.reduce((n, i) => n + i.file.size, 0), began = Date.now(), mb = n => (n / 1048576).toFixed(0);
+    let done = 0, fresh = 0, copied = 0;
     try {
       for (const {file, path} of wanted) {
-        say(`Copying ${++done} of ${wanted.length}: ${file.name}`, false, true);
+        const spent = (Date.now() - began) / 1000, left = copied && spent > 5 ? Math.ceil(spent * (all - copied) / copied / 60) : 0;
+        say(`Copying ${++done} of ${wanted.length}, ${mb(copied)} of ${mb(all)} MB${left ? `, about ${left} min left` : ''}: ${file.name}`, false, true);
         let dir = dirs.Music;
         for (const p of path) dir = await dir.getDirectoryHandle(safe(p), {create: true});
         const c = await copy(dir, file);
         if (c.fresh && AUDIO.test(c.name)) fresh++;
+        copied += file.size;
       }
     } finally {
       await readAll();
