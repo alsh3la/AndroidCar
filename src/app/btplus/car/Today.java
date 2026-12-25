@@ -15,7 +15,7 @@ import java.util.Locale;
 
 /** The weather and the next appointments, as the iPhone told them last. They are never logged. */
 final class Today {
-    private static final long WEATHER_OLD_MS = 2 * 3600000L, STARTED_MS = 15 * 60000L, AHEAD_MS = 24 * 3600000L;
+    private static final long WEATHER_OLD_MS = 12 * 3600000L, STARTED_MS = 15 * 60000L, AHEAD_MS = 24 * 3600000L;
 
     static final class Event {
         String title, place;
@@ -67,12 +67,27 @@ final class Today {
         return read(c).has("temp") && age >= 0 && age < WEATHER_OLD_MS;
     }
 
-    /** "19° Partly cloudy", or null when it isn't known now. */
+    /** "19° Partly cloudy", or null when it isn't known now. After an hour without the phone it says how old it is. */
     static String weather(Context c) {
-        return hasWeather(c) ? (read(c).optString("temp") + " " + Words.of(read(c).optString("sky"))).trim() : null;
+        return hasWeather(c) ? (read(c).optString("temp") + " " + Words.of(read(c).optString("sky"))).trim() + age(c) : null;
     }
 
-    static String icon(Context c) { return read(c).optString("icon"); }
+    /** The same without the words for the sky, for a narrow place. */
+    static String temperature(Context c) { return hasWeather(c) ? read(c).optString("temp") + age(c) : null; }
+
+    private static String age(Context c) {
+        long hours = (System.currentTimeMillis() - read(c).optLong("told")) / 3600000L;
+        return hours < 1 ? "" : Words.arabic() ? "، قبل " + hours + " س" : ", " + hours + " h ago";
+    }
+
+    /** An old reading keeps its sky, but no sun at night and no moon by day. */
+    static String icon(Context c) {
+        String i = read(c).optString("icon");
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (age(c).isEmpty()) return i;
+        if (hour < 5 || hour >= 19) return i.equals("sun") ? "moon" : i.equals("partly") ? "partlynight" : i;
+        return hour < 7 || hour >= 17 ? i : i.equals("moon") ? "sun" : i.equals("partlynight") ? "partly" : i;
+    }
 
     /** What comes next within a day, or null. */
     static Event next(Context c) {

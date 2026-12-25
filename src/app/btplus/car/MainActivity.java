@@ -275,7 +275,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(FILL, 0, 1);
         p.topMargin = look.px(16);
         root.addView(content, p);
-        FrameLayout screen = new FrameLayout(this);
+        screen = new FrameLayout(this);
         if (idle != null) idle.hide();
         idle = new IdleScreen(this, screen);
         if (video != null) video.close();
@@ -504,8 +504,21 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
     }
 
+    private CallerPhoto caller;
+    private FrameLayout screen;
+
+    /** The picture of whoever calls, over everything else. */
+    private void showCaller() {
+        if (caller != null && caller.getParent() == screen && caller.fits(bt)) return;
+        if (caller != null) screen.removeView(caller);
+        caller = CallerPhoto.of(this, bt);
+        // Under the shade of the night mode, which comes last.
+        if (caller != null) screen.addView(caller, screen.getChildCount() - 1, new FrameLayout.LayoutParams(FILL, FILL));
+    }
+
     private void update() {
         welcome.update();
+        showCaller();
         if (bt.inCall() != callSeen) {
             callSeen = bt.inCall();
             if (callSeen && idle.touched()) showBars();
@@ -894,6 +907,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 }
             })), look.wide(12));
         }
+        page.addView(look.setting(Words.of("Clock style"), note("You can also tap the clock on the Home page."),
+                action(Words.of("Choose"), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        ClockFace.choose(MainActivity.this, look, new Runnable() {
+                            @Override
+                            public void run() { say("Saved. It shows on the Home page."); }
+                        });
+                    }
+                })), look.wide(12));
         page.addView(look.setting(Words.of("Home page panels"), note("Hide the background behind icons, contacts or the music player."),
                 action(Words.of("Choose"), new View.OnClickListener() {
                     @Override

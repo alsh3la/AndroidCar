@@ -140,6 +140,7 @@ final class CarServer {
     void forgetPhones() {
         prefs().edit().remove("tokens").apply();
         Today.forget(context);
+        Faces.clear(context);
         library = null;
         redraw();
     }
@@ -471,6 +472,13 @@ final class CarServer {
             tellBattery(asked.get("battery"), asked.containsKey("charging"));
             return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
         }
+        if (what.equals("GET /faces")) return Faces.list(context);
+        if (what.equals("DELETE /faces")) {
+            if (asked.get("id") == null) Faces.clear(context);
+            else Faces.remove(context, asked.get("id"));
+            redraw();
+            return "{}";
+        }
         if (!what.startsWith("PUT ")) throw new Refused(404, "unknown");
         if (length <= 0) throw new Refused(411, "no length");
         if ("100-continue".equalsIgnoreCase(heads.get("expect"))) {
@@ -512,6 +520,23 @@ final class CarServer {
                     }
                 }
             });
+            return "{}";
+        }
+        if (what.equals("PUT /faces")) {
+            if (length > LARGEST_LYRICS) throw new Refused(413, "too big");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            // Numbers never go in the address, which could end up in a log.
+            JSONObject o = new JSONObject(new String(out.toByteArray(), "UTF-8"));
+            if (!Faces.isId(o.optString("id"))) throw new Refused(400, "no id");
+            byte[] picture;
+            try {
+                picture = android.util.Base64.decode(o.getString("picture"), android.util.Base64.DEFAULT);
+            } catch (IllegalArgumentException broken) {
+                throw new Refused(415, "not a picture");
+            }
+            if (!Faces.keep(context, o.getString("id"), o.optString("v"), o.getJSONArray("numbers"), picture)) throw new Refused(415, "not a picture");
+            redraw();
             return "{}";
         }
         if (what.equals("PUT /clip")) {

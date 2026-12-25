@@ -74,7 +74,7 @@ final class CallsPage {
         if (!bt.inCall() || who == null) return;
         BtLink.Person p = bt.caller();
         who.setText(p == null ? Words.of("Unknown caller") : p.label());
-        face.show(p == null ? null : p.name);
+        face.show(p);
         state.setText((p == null || p.name == null || p.number == null ? "" : p.number + "    ") + stateText(bt));
     }
 
@@ -103,18 +103,18 @@ final class CallsPage {
             public void onClick(View v) { bt.hangUp(); }
         };
         if (incoming) {
-            keys.addView(callKey(Signs.HANG_UP, "Decline", Look.HANG_UP, Look.ON_ACCENT, 116, end), callKeyPlace(210));
-            keys.addView(callKey(Signs.PHONE, "Answer", Look.ANSWER, Look.ON_ACCENT, 116, new View.OnClickListener() {
+            keys.addView(callKey(look, Signs.HANG_UP, "Decline", Look.HANG_UP, Look.ON_ACCENT, 116, end), callKeyPlace(210));
+            keys.addView(callKey(look, Signs.PHONE, "Answer", Look.ANSWER, Look.ON_ACCENT, 116, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.answer(); }
             }), callKeyPlace(210));
         } else {
-            keys.addView(callKey(Signs.MUTE, "Mute", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
+            keys.addView(callKey(look, Signs.MUTE, "Mute", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.mute(); }
             }), callKeyPlace(150));
-            keys.addView(callKey(Signs.HANG_UP, "Hang up", Look.HANG_UP, Look.ON_ACCENT, 104, end), callKeyPlace(150));
-            keys.addView(callKey(Signs.SOUND, "Car / phone sound", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
+            keys.addView(callKey(look, Signs.HANG_UP, "Hang up", Look.HANG_UP, Look.ON_ACCENT, 104, end), callKeyPlace(150));
+            keys.addView(callKey(look, Signs.SOUND, "Car / phone sound", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.moveCallSound(); }
             }), callKeyPlace(150));
@@ -126,7 +126,7 @@ final class CallsPage {
     }
 
     /** A round button with its name under it. */
-    private View callKey(int sign, String name, int circle, int color, float size, View.OnClickListener l) {
+    static View callKey(Look look, int sign, String name, int circle, int color, float size, View.OnClickListener l) {
         LinearLayout c = look.column();
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         IconButton b = new IconButton(look.context, sign, Words.of(name), circle, color);
@@ -253,7 +253,7 @@ final class CallsPage {
             t.setPadding(look.px(16), 0, look.px(16), 0);
             t.setBackground(look.card(18));
             Avatar face = new Avatar(look.context);
-            face.show(who.name);
+            face.show(who);
             t.addView(face, new LinearLayout.LayoutParams(look.px(68), look.px(68)));
             TextView name = look.text(who.label(), 24, Look.TEXT, true);
             name.setMaxLines(2);

@@ -169,7 +169,7 @@ final class WelcomeScreen {
         clock.post(step);
     }
 
-    private static String greeting() {
+    static String greeting() {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         return Words.of(hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening");
     }

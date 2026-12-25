@@ -90,13 +90,30 @@ public final class CallService extends Service implements BtLink.Listener {
             hide();
             return;
         }
-        if (card != null && shownCall != bt.call()) hide();
+        if (card != null && (shownCall != bt.call() || card instanceof CallerPhoto && !((CallerPhoto) card).fits(bt)
+                || !(card instanceof CallerPhoto) && bt.call() == BtLink.INCOMING && bt.secondCaller() == null && Faces.has(this, number()))) hide();
         if (card == null) show();
         write();
     }
 
+    private String number() { return bt.caller() == null ? null : bt.caller().number; }
+
     private void show() {
         shownCall = bt.call();
+        CallerPhoto photo = CallerPhoto.of(this, bt);
+        if (photo != null) {
+            who = state = null;
+            face = null;
+            WindowManager.LayoutParams p = new WindowManager.LayoutParams(Look.FILL, Look.FILL, WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+            try {
+                windows.addView(photo, p);
+                card = photo;
+                return;
+            } catch (RuntimeException notAllowed) {
+                // Goes on with the small window, which knows what to do then.
+            }
+        }
         final Look look = new Look(this);
         LinearLayout box = look.row();
         box.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -154,9 +171,9 @@ public final class CallService extends Service implements BtLink.Listener {
     private void write() {
         if (card == null) return;
         BtLink.Person p = bt.caller();
-        who.setText(p == null ? Words.of("Unknown caller") : p.label());
-        face.show(p == null ? null : p.name);
-        state.setText(CallsPage.stateText(bt));
+        if (who != null) who.setText(p == null ? Words.of("Unknown caller") : p.label());
+        if (face != null) face.show(p);
+        if (state != null) state.setText(CallsPage.stateText(bt));
     }
 
     private void hide() {

@@ -1,4 +1,4 @@
-23
-0.23
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.23.apk
-Open, send, rename and delete the files on your USB stick from Grim on your iPhone.
+24
+0.24
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.24.apk
+Contacts' pictures fill the screen when they call, five clock styles, and the weather beside the greeting.

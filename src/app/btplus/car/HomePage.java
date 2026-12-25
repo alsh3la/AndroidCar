@@ -23,14 +23,19 @@ final class HomePage {
     private final Look look;
     private final Context context;
     private final LinearLayout root, people, apps;
-    private final TextView time, date, title, artist;
+    private final TextView title, artist;
+    private final LinearLayout when;
+    private ClockFace clock;
+    private TextView date, greeting, dot, weather;
+    private ImageView sky;
+    private String skyShown;
     private final IconButton play;
     private final ProgressLine progress;
     private final CoverSlot cover;
     private final View.OnClickListener allApps, calls;
     private String peopleShown, appsShown;
 
-    HomePage(Look look, View background, View.OnClickListener drive, View.OnClickListener allApps, View.OnClickListener calls) {
+    HomePage(final Look look, View background, View.OnClickListener drive, View.OnClickListener allApps, View.OnClickListener calls) {
         this.look = look;
         this.allApps = allApps;
         this.calls = calls;
@@ -38,15 +43,22 @@ final class HomePage {
         root = look.column();
 
         LinearLayout top = look.row();
-        LinearLayout when = look.column();
+        when = look.column();
         when.setGravity(Gravity.CENTER_VERTICAL);
-        time = look.text("", 112, Look.TEXT, true);
-        time.setMaxLines(1);
-        time.setIncludeFontPadding(false);
-        when.addView(time, look.wide(0));
-        date = look.text("", 24, Look.SOFT, false);
-        Look.oneLine(date);
-        when.addView(date, look.wide(4));
+        when.setBackground(look.round(0, 18));
+        when.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ClockFace.choose(context, look, new Runnable() {
+                    @Override
+                    public void run() {
+                        layClock();
+                        tick();
+                    }
+                });
+            }
+        });
+        layClock();
         top.addView(when, new LinearLayout.LayoutParams(0, Look.FILL, 1));
 
         LinearLayout song = look.row();
@@ -104,6 +116,57 @@ final class HomePage {
 
     View view() { return root; }
 
+    /** The greeting with the weather, the clock in the chosen style, and the date. */
+    private void layClock() {
+        when.removeAllViews();
+        skyShown = null;
+        LinearLayout line = look.row();
+        View mark = new View(context);
+        mark.setBackground(look.round(look.accent, 5));
+        line.addView(mark, look.at(look.px(9), look.px(9), 0, 0, 9));
+        greeting = look.text("", 19, Look.SOFT, true);
+        greeting.setMaxLines(1);
+        // Space between Arabic letters would tear them apart.
+        if (!Words.arabic()) greeting.setLetterSpacing(0.08f);
+        line.addView(greeting);
+        dot = look.text("·", 19, Look.SOFT, true);
+        line.addView(dot, look.at(Look.WRAP, Look.WRAP, 0, 8, 8));
+        sky = new ImageView(context);
+        line.addView(sky, look.at(look.px(30), look.px(30), 0, 0, 7));
+        weather = look.text("", 19, Look.TEXT, true);
+        Look.oneLine(weather);
+        line.addView(weather, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        when.addView(line, look.at(Look.FILL, look.px(32), 0, 0, 0));
+        int style = ClockFace.style(context);
+        clock = new ClockFace(context, style, look.accent);
+        date = look.text("", ClockFace.round(style) ? 28 : 24, Look.SOFT, false);
+        if (ClockFace.round(style)) {
+            LinearLayout both = look.row();
+            both.addView(clock, look.at(look.px(196), look.px(196), 0, 0, 20));
+            date.setMaxLines(3);
+            both.addView(date, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+            when.addView(both, look.wide(6));
+        } else {
+            when.addView(clock, look.at(Look.FILL, look.px(style == ClockFace.FLIP ? 134 : 120), 10, 0, 0));
+            Look.oneLine(date);
+            when.addView(date, look.wide(8));
+        }
+    }
+
+    private void showWeather() {
+        greeting.setText(WelcomeScreen.greeting().toUpperCase(java.util.Locale.ENGLISH));
+        String full = Today.weather(context);
+        for (View v : new View[]{dot, sky, weather}) v.setVisibility(full == null ? View.GONE : View.VISIBLE);
+        if (full == null) return;
+        // The words for the sky go first when the line is too short. The picture says the same.
+        boolean fits = weather.getWidth() == 0 || weather.getPaint().measureText(full) <= weather.getWidth();
+        weather.setText(fits ? full : Today.temperature(context));
+        String icon = Today.icon(context);
+        if (icon.equals(skyShown)) return;
+        skyShown = icon;
+        sky.setImageDrawable(new WeatherSign(icon));
+    }
+
     static boolean clear(Context c, int part) {
         return c.getSharedPreferences("look", Context.MODE_PRIVATE).getBoolean(PARTS[part], false);
     }
@@ -140,7 +203,8 @@ final class HomePage {
 
     /** Called every second. */
     void tick() {
-        time.setText(DrivePage.clock(context));
+        clock.tick();
+        showWeather();
         date.setText(DrivePage.day());
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
@@ -150,7 +214,8 @@ final class HomePage {
 
     private void updatePeople() {
         List<BtLink.Person> all = Favorites.all(context);
-        StringBuilder now = new StringBuilder();
+        // A new picture counts too.
+        StringBuilder now = new StringBuilder().append(Faces.version());
         for (BtLink.Person p : all) now.append(p.name).append('\n').append(p.number).append('\n');
         if (now.toString().equals(peopleShown)) return;
         peopleShown = now.toString();
@@ -161,7 +226,7 @@ final class HomePage {
             b.setGravity(Gravity.CENTER);
             b.setPadding(look.px(8), 0, look.px(16), 0);
             Avatar face = new Avatar(context);
-            face.show(p.name);
+            face.show(p);
             b.addView(face, look.at(look.px(46), look.px(46), 0, 0, 12));
             TextView name = look.text(p.label(), 22, Look.TEXT, true);
             Look.oneLine(name);

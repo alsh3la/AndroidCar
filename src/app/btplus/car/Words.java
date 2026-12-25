@@ -421,7 +421,15 @@ final class Words {
                 "Grim can look at the files, change them and delete them.", "يستطيع Grim عرض الملفات وتغييرها وحذفها.",
                 "This unit can't allow changes on the USB stick.", "لا يستطيع هذا الجهاز السماح بتغيير ملفات فلاش USB.",
                 "Changes on the USB stick aren't allowed yet. If a list opens, pick the whole stick.", "لم يُسمح بعد بتغيير ملفات فلاش USB. إذا ظهرت قائمة، فاختر الفلاش كاملاً.",
-                "Delete: ", "حذف: "
+                "Delete: ", "حذف: ",
+                "Clock style", "شكل الساعة",
+                "You can also tap the clock on the Home page.", "يمكنك أيضًا لمس الساعة في الصفحة الرئيسية.",
+                "Saved. It shows on the Home page.", "تم الحفظ. ستظهر في الصفحة الرئيسية.",
+                "Bold", "عريض",
+                "Thin", "رفيع",
+                "Flip cards", "بطاقات",
+                "Accord gauge", "عداد أكورد",
+                "Dial", "عقارب"
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }
