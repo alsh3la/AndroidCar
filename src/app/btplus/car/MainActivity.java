@@ -49,8 +49,11 @@ public final class MainActivity extends Activity implements BtLink.Listener {
     private TextView musicAction;
     private LinearLayout pairedList, foundList;
     private TextView searchButton, phonesNotice, searchHint;
-    private TextView checkState, checkReplies, recordButton, callsNote, unitName, unitPin, putBack;
-    private String phonesShown, access = "checking…";
+    private TextView checkState, checkReplies, recordButton, callsNote, originalButton, originalNote, unitName, unitPin, putBack;
+    private String phonesShown;
+    /** Whether the unit takes the off command from this app, or null while that is checked. */
+    private Boolean shellReady;
+    private boolean turning;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -480,6 +483,14 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         checkState = look.text("", 20, Look.TEXT, false);
         checkState.setLineSpacing(0, 1.2f);
         page.addView(checkState, look.wide(12));
+        originalButton = action("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askToTurnOriginal(); }
+        });
+        page.addView(originalButton, look.at(WRAP, look.px(64), 14, 0, 0));
+        originalNote = look.text("", 20, look.accent, false);
+        Look.put(originalNote, null);
+        page.addView(originalNote, look.wide(10));
         LinearLayout tests = look.row();
         recordButton = action("", new View.OnClickListener() {
             @Override
@@ -538,13 +549,61 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String result = OriginalApp.computerAccess();
+                final boolean ready = UnitShell.ready();
                 clock.post(new Runnable() {
                     @Override
                     public void run() {
-                        access = result;
-                        UsbLog.add("computer access: " + result.replaceAll("[0-9.]+:", "").replaceAll("is [0-9.]+", "known"));
+                        shellReady = ready;
+                        UsbLog.add("unit commands: " + (ready ? "ready" : "closed"));
                         if (page == SETUP) updateSetup();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void askToTurnOriginal() {
+        final boolean on = OriginalApp.off(this);
+        if (!on && bt.soundPath() != 0) {
+            Look.put(originalNote, "Not available: the unit's Bluetooth sound may go through the original app.");
+            return;
+        }
+        if (!Boolean.TRUE.equals(shellReady)) {
+            Look.put(originalNote, "The unit doesn't take this command yet. In Developer options, turn on USB debugging "
+                    + "and any option for debugging over Wi-Fi or network. Then tap Check again.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(on ? "Turn the original app back on?" : "Turn the original app off?")
+                .setMessage(on ? "It takes over again after a restart."
+                        : "After a restart, Bluetooth+ handles calls and music alone. You can turn the original back on here.\n\n"
+                        + "If Android asks to allow USB debugging, check \"Always allow\" and tap Allow.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(on ? "Turn on" : "Turn off", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) { turnOriginal(on); }
+                }).show();
+    }
+
+    private void turnOriginal(final boolean on) {
+        turning = true;
+        Look.put(originalNote, "Working. If Android asks, tap Allow.");
+        updateSetup();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String problem = OriginalApp.turn(getApplicationContext(), on);
+                UsbLog.add("original app " + (on ? "on" : "off") + ": " + (problem == null ? "done" : "FAILED: " + problem));
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        turning = false;
+                        if (!bt.demo()) CallService.follow(MainActivity.this);
+                        if (page != SETUP) return;
+                        Look.put(originalNote, problem == null
+                                ? "Done. Restart the unit now, so that the change takes effect."
+                                : "That didn't work (" + problem + "). Nothing changed.");
+                        updateSetup();
                     }
                 });
             }
@@ -582,11 +641,12 @@ public final class MainActivity extends Activity implements BtLink.Listener {
                 .append("    Song title: ").append(bt.title() == null ? "none" : "received");
         if (TopwayChannel.present()) {
             boolean off = OriginalApp.off(this);
-            s.append("\nOriginal app: ").append(off ? "off, Bluetooth+ does its work" : "on")
+            s.append("\nOriginal app: ").append(!off ? "on"
+                            : OriginalApp.waitsForRestart(this) ? "off after a restart" : "off, Bluetooth+ does its work")
                     .append("\nSafe to turn the original off: ").append(bt.soundPath() == 0 ? "yes"
                             : bt.soundPath() == 1 ? "NO, the unit's Bluetooth sound goes through it" : "unknown, so no")
                     .append(" (").append(bt.soundPath()).append(")")
-                    .append("\nComputer access: ").append(access);
+                    .append("\nUnit commands: ").append(shellReady == null ? "checking…" : shellReady ? "ready" : "closed");
         }
         s.append("\nLog: ").append(UsbLog.status());
         s.append("\nUnit: ").append(system.isEmpty() ? "unknown version" : system)
@@ -594,6 +654,9 @@ public final class MainActivity extends Activity implements BtLink.Listener {
                 .append("    Screen ").append(m.widthPixels).append(" x ").append(m.heightPixels)
                 .append(" at ").append(m.densityDpi);
         checkState.setText(s);
+        originalButton.setVisibility(TopwayChannel.present() && !bt.demo() ? View.VISIBLE : View.GONE);
+        originalButton.setText(OriginalApp.off(this) ? "Turn original app back on" : "Turn original app off");
+        originalButton.setEnabled(!turning);
         recordButton.setText(bt.recording() ? "Stop recording" : "Record a call's codes");
         callsNote.setVisibility(bt.recording() ? View.VISIBLE : View.GONE);
         String r = bt.recentReplies(), recorded = bt.recordedReplies();

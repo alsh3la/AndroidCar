@@ -1,23 +1,21 @@
 package app.btplus.car;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.os.Build;
+import android.provider.Settings;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.NetworkInterface;
-import java.net.Socket;
-import java.util.Collections;
+import java.io.IOException;
 
-/** The unit's own Bluetooth app: whether it is on, and how a computer can reach the unit. */
+/** The unit's own Bluetooth app: whether it is on, and turning it off and on again. */
 final class OriginalApp {
     static final String PACKAGE = "com.tw.bt";
-    private static final int DEBUG_PORT = 5555;
+    private static final String OFF_AT_BOOT = "originalOffAtBoot";
 
     private OriginalApp() {}
 
-    /** True when it is turned off or gone, so that Bluetooth+ has to do its background work. */
+    /** True when it is turned off or gone. It can still be running until the unit restarts. */
     static boolean off(Context c) {
         try {
             return !c.getPackageManager().getApplicationInfo(PACKAGE, 0).enabled;
@@ -26,36 +24,33 @@ final class OriginalApp {
         }
     }
 
-    /** Blocking. Says whether a computer on the same Wi-Fi could send the off command. */
-    static String computerAccess() {
-        String address = address();
-        if (address == null) return "not on Wi-Fi";
-        Socket s = new Socket();
-        try {
-            s.connect(new InetSocketAddress("127.0.0.1", DEBUG_PORT), 1000);
-            return "ready at " + address + ":" + DEBUG_PORT;
-        } catch (Exception closed) {
-            return "closed (unit's address is " + address + ")";
-        } finally {
-            try {
-                s.close();
-            } catch (Exception ignored) {
-                // Nothing was sent, so nothing is lost.
-            }
-        }
+    /** True when it was turned off from here and the unit has not restarted since. */
+    static boolean waitsForRestart(Context c) {
+        return off(c) && prefs(c).getInt(OFF_AT_BOOT, -1) == boot(c);
     }
 
-    private static String address() {
+    /** True when its background work is Bluetooth+'s to do. */
+    static boolean replaced(Context c) { return off(c) && !waitsForRestart(c); }
+
+    /** Blocking. Returns null when it worked, else what went wrong. */
+    static String turn(Context c, boolean on) {
+        String said;
         try {
-            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                if (!n.isUp() || n.isLoopback()) continue;
-                for (InetAddress a : Collections.list(n.getInetAddresses())) {
-                    if (a instanceof Inet4Address) return a.getHostAddress();
-                }
-            }
-        } catch (Exception none) {
-            // Treated as no network.
+            said = UnitShell.run(c, on ? "pm enable " + PACKAGE : "pm disable-user --user 0 " + PACKAGE);
+        } catch (IOException e) {
+            return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         }
+        if (off(c) == on) return said.isEmpty() ? "the unit refused" : said;
+        prefs(c).edit().putInt(OFF_AT_BOOT, on ? -1 : boot(c)).commit();
         return null;
+    }
+
+    private static int boot(Context c) {
+        return Build.VERSION.SDK_INT < 24 ? 0
+                : Settings.Global.getInt(c.getContentResolver(), "boot_count", 0);
+    }
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("original", Context.MODE_PRIVATE);
     }
 }

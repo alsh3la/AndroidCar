@@ -33,7 +33,7 @@ public final class CallService extends Service implements BtLink.Listener {
     /** Starts or stops the service to match whether the original app is on. */
     static void follow(Context c) {
         Intent i = new Intent(c, CallService.class);
-        boolean needed = TopwayChannel.present() && OriginalApp.off(c);
+        boolean needed = TopwayChannel.present() && OriginalApp.replaced(c);
         BtLink.get().setAlone(needed);
         if (needed) c.startService(i);
         else c.stopService(i);
@@ -66,7 +66,7 @@ public final class CallService extends Service implements BtLink.Listener {
             bt.add(this);
         }
         // Also set here: Android can restart the service in a new process.
-        bt.setAlone(OriginalApp.off(this));
+        bt.setAlone(OriginalApp.replaced(this));
         if (!bt.open()) bt.start();
         return START_STICKY;
     }
