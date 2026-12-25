@@ -66,6 +66,8 @@ import java.util.concurrent.Executors;
  *                                  roundabout or arrive. Answers {"stop": true} when they were stopped here. With &end=1 they are over.
  * GET  /clip, PUT /clip            the text that was copied here, or for here
  * PUT  /wallpaper                  a picture for behind the pages; POST /wallpaper?off=1 removes it
+ * PUT  /today                      {"temp": "19°", "sky": "Clear", "icon": "sun", "events": [{"t": "..", "p": "place", "at": ms}]}
+ *                                  for the welcome screen; the weather may be left out
  * GET  /lists                      ["name", ...] the playlists here; POST /play?list=name plays one, and without a name goes on
  * POST /location?lat=..&lon=..&acc=..&speed=..&course=..&alt=..   this unit's location; 409 until Android allows it
  *                                  Every answer to /orders can hold "car": [latitude, longitude, meters], where this unit is.
@@ -125,6 +127,7 @@ final class CarServer {
 
     void forgetPhones() {
         prefs().edit().remove("tokens").apply();
+        Today.forget(context);
         library = null;
         redraw();
     }
@@ -446,6 +449,23 @@ final class CarServer {
             main.post(new Runnable() {
                 @Override
                 public void run() { Theme.wallpaperChanged(context); }
+            });
+            return "{}";
+        }
+        if (what.equals("PUT /today")) {
+            if (length > LARGEST_CLIP) throw new Refused(413, "too long");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            final JSONObject told = new JSONObject(new String(out.toByteArray(), "UTF-8"));
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Today.keep(context, told);
+                    } catch (org.json.JSONException never) {
+                        // Only text and numbers go in.
+                    }
+                }
             });
             return "{}";
         }

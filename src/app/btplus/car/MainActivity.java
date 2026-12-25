@@ -63,6 +63,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private TextView phoneStatus;
     private boolean statusSign;
     private int themeShown;
+    private WelcomeScreen welcome;
 
     private ArtView art;
     private TextView title, artist, album, elapsed, total;
@@ -93,9 +94,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 build();
                 update();
             }
+            // The news that the unit woke up can come after this screen is back.
+            greet();
             showPosition();
             if (Guide.takeBegan() && page != DRIVE && !bt.inCall()) {
                 idle.touched();
+                welcome.hide();
                 MainActivity.this.open(DRIVE);
             }
             if (page == CALLS) calls.tick();
@@ -178,12 +182,21 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         if (page == SETUP) showPage();
         update();
         clock.post(tick);
+        greet();
+    }
+
+    /** Once after each start of the car, but never over a call or directions. */
+    private void greet() {
+        if (!WelcomeScreen.due(this) || bt.inCall() || Guide.now() != null) return;
+        welcome.show();
+        showBars();
     }
 
     @Override
     protected void onStop() {
         clock.removeCallbacks(tick);
         idle.hide();
+        welcome.hide();
         bt.stopSearch();
         bt.remove(this);
         library.remove(this);
@@ -257,6 +270,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         FrameLayout screen = new FrameLayout(this);
         if (idle != null) idle.hide();
         idle = new IdleScreen(this, screen);
+        if (welcome != null) welcome.hide();
+        welcome = new WelcomeScreen(this, screen, new Runnable() {
+            @Override
+            public void run() {
+                idle.touched();
+                showBars();
+            }
+        });
         screen.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
         // Takes no touches, so everything under it still works.
         dim = new View(this);
@@ -334,7 +355,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     /** Hides the unit's own bars on the driving screen and during a video. */
     private void showBars() {
-        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE && !idle.showing() ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
+        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE && !idle.showing() && !welcome.showing() ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
@@ -352,6 +373,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     public boolean dispatchKeyEvent(KeyEvent e) {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         // The keys on the steering wheel change the song or the volume and leave the video on.
+        if (down && e.getKeyCode() == KeyEvent.KEYCODE_BACK && welcome.showing()) {
+            welcome.hide();
+            swallowKey = true;
+        }
         if (down && (!e.isSystem() || e.getKeyCode() == KeyEvent.KEYCODE_BACK) && idle.touched()) {
             swallowKey = true;
             showBars();
@@ -436,6 +461,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private void update() {
+        welcome.update();
         if (bt.inCall() != callSeen) {
             callSeen = bt.inCall();
             if (callSeen && idle.touched()) showBars();
@@ -986,6 +1012,28 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                     : "Plays your last music when the car starts, from the phone or the stick. The radio is left alone."), t), look.wide(app ? 0 : 14));
         }
 
+        final String greeting = Words.of("Welcome screen");
+        final Toggle greets = new Toggle(this, look.accent);
+        greets.show(WelcomeScreen.on(this), greeting);
+        greets.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                WelcomeScreen.turn(MainActivity.this, !WelcomeScreen.on(MainActivity.this));
+                greets.show(WelcomeScreen.on(MainActivity.this), greeting);
+            }
+        });
+        page.addView(look.setting(greeting, note("Greets you when the car starts, if Bluetooth+ opens with it."),
+                action(Words.of("Your name"), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { askName(); }
+                }), action(Words.of("Try it"), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        welcome.show();
+                        showBars();
+                    }
+                }), greets), look.wide(14));
+
         final String[] bars = {"Off", "Over maps", "Over every app"};
         final TextView bar = action(Words.of(bars[MusicBar.mode(this)]), null);
         bar.setOnClickListener(new View.OnClickListener() {
@@ -1161,6 +1209,22 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         TextView t = look.button(words, false);
         t.setOnClickListener(l);
         return t;
+    }
+
+    private void askName() {
+        final EditText field = new EditText(this);
+        field.setText(WelcomeScreen.name(this));
+        field.setSelection(field.length());
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
+        new AlertDialog.Builder(this).setTitle(Words.of("Your name")).setView(field)
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(Words.of("Save"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        WelcomeScreen.setName(MainActivity.this, field.getText().toString().trim());
+                    }
+                }).show();
     }
 
     private void edit(final boolean pin) {

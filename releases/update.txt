@@ -1,4 +1,4 @@
-18
-0.18
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.18.apk
-Your iPhone can show the next turn, play a list through Siri, share copied text and set the wallpaper. Needs the new Grim.
+19
+0.19
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.19.apk
+A welcome screen greets you when the car starts, with the time, your last music, the weather and your next appointment.

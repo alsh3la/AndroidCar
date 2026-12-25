@@ -59,7 +59,7 @@ public final class AutoStart extends Service {
     /** Many units only sleep when the car is off, and then nothing tells that they start again but the screen. */
     static void watch(Context any) {
         final Context c = any.getApplicationContext();
-        if (watcher != null || !continuesMusic(c)) return;
+        if (watcher != null || !continuesMusic(c) && !WelcomeScreen.on(c)) return;
         watcher = new BroadcastReceiver() {
             @Override
             public void onReceive(Context x, Intent i) {
@@ -70,6 +70,7 @@ public final class AutoStart extends Service {
                     long slept = now - darkSince;
                     darkSince = 0;
                     UsbLog.add("screen on after " + slept / 1000 + " s");
+                    if (slept >= ASLEEP_MS) WelcomeScreen.woke();
                     if (slept >= ASLEEP_MS && continuesMusic(c)) c.startService(new Intent(c, AutoStart.class));
                 }
             }

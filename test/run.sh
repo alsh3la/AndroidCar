@@ -22,3 +22,5 @@ run all t.One calls normal & run all t.One alone names log & run all t.One andro
 run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run all t.One stickReady lyricFiles & run all t.One home & run all t.One keys idle &
 run all t.One link grim phoneSongs map fromPhone & run sim t.Two sim & run all t.One guide speed bar autoStart mapLinks savedCovers savedOnStick &
 wait
+# Needs a fresh start and the port of the phone link, so it runs alone.
+run all t.One welcome
