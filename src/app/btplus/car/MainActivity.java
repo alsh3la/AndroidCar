@@ -89,6 +89,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         @Override
         public void run() {
             showPosition();
+            if (Guide.takeBegan() && page != DRIVE && !bt.inCall()) {
+                idle.touched();
+                MainActivity.this.open(DRIVE);
+            }
             if (page == CALLS) calls.tick();
             if (page == SONGS) songs.tick();
             if (page == DRIVE) drive.tick();

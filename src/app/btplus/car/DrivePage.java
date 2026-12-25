@@ -6,6 +6,7 @@ import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,6 +27,11 @@ final class DrivePage {
     private final CoverSlot cover;
     private final Look look;
     private final LyricsBox lyrics;
+    /** The next turn, over the cover while Google Maps guides. */
+    private final LinearLayout guide;
+    private final ImageView sign;
+    private final TextView distance, street, arrival;
+    private int guideShown = -1;
 
     DrivePage(final Look look, View background, View.OnClickListener close) {
         this.look = look;
@@ -45,6 +51,37 @@ final class DrivePage {
         FrameLayout frame = new FrameLayout(context);
         frame.addView(art, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
         lyrics = new LyricsBox(look, frame, false);
+        guide = look.column();
+        guide.setGravity(Gravity.CENTER_HORIZONTAL);
+        guide.setBackground(look.round(Look.PANEL, 24));
+        int pad = look.px(24);
+        guide.setPadding(pad, pad, pad, look.px(16));
+        sign = new ImageView(context);
+        guide.addView(sign, look.at(look.px(170), look.px(170), 0, 0, 0));
+        distance = look.text("", 72, Look.TEXT, true);
+        distance.setMaxLines(1);
+        distance.setIncludeFontPadding(false);
+        Look.center(distance);
+        guide.addView(distance, look.wide(4));
+        street = look.text("", 34, Look.TEXT, true);
+        street.setMaxLines(3);
+        street.setEllipsize(TextUtils.TruncateAt.END);
+        Look.center(street);
+        guide.addView(street, look.fillBelow(8));
+        arrival = look.text("", 24, look.accent, false);
+        arrival.setMaxLines(2);
+        Look.center(arrival);
+        guide.addView(arrival, look.wide(4));
+        TextView source = look.text("Google Maps", 18, Look.SOFT, false);
+        Look.center(source);
+        guide.addView(source, look.wide(4));
+        guide.setContentDescription(Words.of("Open the map"));
+        guide.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { Places.showGoogle(context); }
+        });
+        guide.setVisibility(View.GONE);
+        frame.addView(guide, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
         root.addView(frame, look.at(look.px(ART), look.px(ART), 0, 0, 36));
 
         LinearLayout side = look.column();
@@ -124,6 +161,19 @@ final class DrivePage {
         unit.setText(Words.of(Speed.miles(context) ? "mph" : "km/h"));
     }
 
+    private void showGuide() {
+        if (guideShown == Guide.version()) return;
+        guideShown = Guide.version();
+        Guide.Turn t = Guide.now();
+        guide.setVisibility(t == null ? View.GONE : View.VISIBLE);
+        if (t == null) return;
+        sign.setImageDrawable(t.sign);
+        sign.setVisibility(t.sign == null ? View.GONE : View.VISIBLE);
+        Look.put(distance, t.distance);
+        street.setText(t.street == null ? "" : t.street);
+        Look.put(arrival, t.arrival);
+    }
+
     void update() {
         String song = NowPlaying.title(context);
         title.setText(song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
@@ -150,6 +200,7 @@ final class DrivePage {
         time.setText(clock(context));
         date.setText(day());
         showSpeed();
+        showGuide();
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
         progress.setVisibility(known ? View.VISIBLE : View.INVISIBLE);

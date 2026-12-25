@@ -23,7 +23,7 @@ final class MapPage {
     private final Context context;
     private final LinearLayout root, list;
     private final EditText field;
-    private final TextView home, work, app, change, source, note, allow;
+    private final TextView home, work, app, change, source, note, allow, turns, readTurns;
     private String shown;
 
     MapPage(Look look) {
@@ -93,6 +93,20 @@ final class MapPage {
             public void onClick(View v) { choose(); }
         });
         side.addView(change, look.at(Look.FILL, look.px(60), 8, 0, 0));
+        turns = look.text("", 18, Look.SOFT, false);
+        side.addView(turns, look.wide(12));
+        readTurns = look.button(Words.of("Allow reading the turns"), false);
+        readTurns.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    context.startActivity(Guide.settings());
+                } catch (RuntimeException noPage) {
+                    say("This unit doesn't have that setting.");
+                }
+            }
+        });
+        side.addView(readTurns, look.at(Look.FILL, look.px(60), 8, 0, 0));
         side.addView(look.text(Words.of("Location"), 20, Look.SOFT, false), look.wide(18));
         source = look.text("", 24, Look.TEXT, true);
         side.addView(source, look.wide(2));
@@ -234,6 +248,12 @@ final class MapPage {
 
     /** Called every second. */
     void tick() {
+        boolean google = false, reads = Guide.allowed(context);
+        Places.MapApp chosen = Places.mapApp(context);
+        if (chosen != null) google = chosen.id.equals(Guide.MAPS);
+        Look.put(turns, !google ? null : Words.of(reads ? "The next turn shows on the driving screen, while Google Maps guides in the background."
+                : "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications."));
+        readTurns.setVisibility(google && !reads ? View.VISIBLE : View.GONE);
         boolean phone = PhoneGps.on(), allowed = PhoneGps.allowed(context), location = PhoneGps.locationOn(context);
         source.setText(phone ? Words.of("From your iPhone") + "  \u00B1" + PhoneGps.accuracyMeters() + " m" : Words.of("This unit's own GPS"));
         source.setTextColor(phone ? look.accent : Look.TEXT);

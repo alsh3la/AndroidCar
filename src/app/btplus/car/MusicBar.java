@@ -43,6 +43,8 @@ public final class MusicBar extends Service implements BtLink.Listener, SongPlay
     static void setMode(Context c, int m) { prefs(c).edit().putInt("when", m).apply(); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("bar", Context.MODE_PRIVATE); }
 
+    static boolean isOverMap() { return overMap; }
+
     /** Call when a map app was started. */
     static void mapOpened(Context c) {
         overMap = true;

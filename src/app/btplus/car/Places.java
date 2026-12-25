@@ -18,7 +18,7 @@ import java.util.List;
 final class Places {
     static final String HOME = "home", WORK = "work";
     private static final int MOST_RECENT = 12;
-    private static final String GOOGLE = "com.google.android.apps.maps", WAZE = "com.waze";
+    private static final String GOOGLE = Guide.MAPS, WAZE = "com.waze";
     private static final String NUMBER = "-?\\d{1,3}(\\.\\d+)?";
 
     static final class Place {
@@ -105,6 +105,12 @@ final class Places {
         List<Place> l = recent(c);
         l.add(0, p);
         write(c, l.subList(0, Math.min(MOST_RECENT, l.size())));
+    }
+
+    /** Brings Google Maps to the front, where its guidance goes on. */
+    static boolean showGoogle(Context c) {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(Guide.MAPS);
+        return i != null && start(c, i) && overMap(c);
     }
 
     // ---- Map apps --------------------------------------------------------------------------

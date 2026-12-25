@@ -1,4 +1,4 @@
-16
-0.16
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.16.apk
-Song names and covers are saved, so they are ready right after a start.
+17
+0.17
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.17.apk
+Google Maps can guide in the background while the driving screen shows only the next turn. Allow it on the Map page.

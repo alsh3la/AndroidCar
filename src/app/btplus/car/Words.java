@@ -353,7 +353,11 @@ final class Words {
                 "Saved covers", "الأغلفة المحفوظة",
                 "Song names and covers are kept, so that they don't have to be read at every start.", "تُحفظ أسماء الأغاني وأغلفتها حتى لا تُقرأ من جديد عند كل تشغيل.",
                 "on the USB stick", "على ذاكرة USB",
-                "on this unit", "على هذا الجهاز"
+                "on this unit", "على هذا الجهاز",
+                "Allow reading the turns", "السماح بقراءة الانعطافات",
+                "This unit doesn't have that setting.", "هذا الإعداد غير موجود في الجهاز.",
+                "The next turn shows on the driving screen, while Google Maps guides in the background.", "يظهر الانعطاف التالي في شاشة القيادة بينما يعمل Google Maps في الخلفية.",
+                "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications.", "يمكن أن يعرض Bluetooth+ الانعطاف التالي بنفسه، فلا يحتاج الجهاز إلى رسم الخريطة. ولا يقرأ إلا إشعارات Google Maps."
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }
