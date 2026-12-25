@@ -410,6 +410,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         phoneStatus.setText(bt.connected() ? (name == null ? Words.of("Phone connected") : name)
                 : bt.connecting() != null ? Words.of("Connecting…") : bt.open() ? Words.of("No phone") : "");
         if (bt.demo()) phoneStatus.setText(Words.of("Demo: ") + phoneStatus.getText());
+        String battery = CarServer.get(this).battery();
+        if (battery != null && bt.connected()) phoneStatus.setText(phoneStatus.getText() + "   " + battery);
         phoneStatus.setTextColor(bt.connected() ? Look.TEXT : Look.SOFT);
         if (page == MUSIC) updateMusic();
         else if (page == SONGS) songs.update();

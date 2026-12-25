@@ -1,7 +1,10 @@
 package app.btplus.car;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
@@ -23,9 +26,11 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +51,12 @@ import java.util.concurrent.Executors;
  * GET  /orders?title=...&artist=...  waits for what the person does here to the song that the phone
  *                                  plays: {"do": "seek", "ms": 61000}, or {} after a while.
  *                                  With &told=1 the name is also shown, because Bluetooth lacks it.
+ *                                  Without a title nothing plays, and the phone only listens.
+ *                                  Also {"do": "play", "id": "..."} and {"do": "library"}.
+ *                                  &battery=83 and &charging=1 tell about the phone.
+ * PUT  /videos?name=a.mp4          a video for the idle screen
+ * POST /open?url=https://...       opens a web page here
+ * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
  */
@@ -53,7 +64,7 @@ final class CarServer {
     static final int PORT = 8787;
     private static final String SERVICE = "_btplus._tcp";
     private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
-    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_SONG = 1L << 30, KEEP_FREE = 100L << 20;
+    private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = 1L << 30, KEEP_FREE = 100L << 20;
     private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
 
     private static CarServer instance;
@@ -94,7 +105,11 @@ final class CarServer {
     /** This unit's address on the network, or null when it is on none. */
     String address() { return address; }
 
-    void forgetPhones() { prefs().edit().remove("tokens").apply(); }
+    void forgetPhones() {
+        prefs().edit().remove("tokens").apply();
+        library = null;
+        redraw();
+    }
 
     // ---- Start and stop ------------------------------------------------------------------
 
@@ -277,6 +292,9 @@ final class CarServer {
             String answer;
             try {
                 answer = answer(in, phone);
+            } catch (org.json.JSONException notJson) {
+                status = 400;
+                answer = "{\"error\":\"not JSON\"}";
             } catch (Refused r) {
                 status = r.status;
                 // Unread data would cut the connection before the phone sees the answer.
@@ -349,7 +367,14 @@ final class CarServer {
         String who = heads.get("authorization");
         if (who == null || !who.startsWith("Bearer ") || !tokens().contains(who.substring(7))) throw new Refused(401, "not paired");
         if (what.equals("GET /songs")) return songs();
-        if (what.equals("GET /orders")) return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
+        if (what.equals("POST /open")) {
+            open(asked.get("url"));
+            return "{}";
+        }
+        if (what.equals("GET /orders")) {
+            tellBattery(asked.get("battery"), asked.containsKey("charging"));
+            return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
+        }
         if (!what.startsWith("PUT ")) throw new Refused(404, "unknown");
         if (length <= 0) throw new Refused(411, "no length");
         if ("100-continue".equalsIgnoreCase(heads.get("expect"))) {
@@ -375,8 +400,31 @@ final class CarServer {
             redraw();
             return "{}";
         }
+        if (what.equals("PUT /library")) {
+            if (length > LARGEST_LIBRARY) throw new Refused(413, "too big");
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) length);
+            copy(in, out, length);
+            JSONArray a = new JSONArray(new String(out.toByteArray(), "UTF-8"));
+            List<PhoneSong> l = new ArrayList<PhoneSong>();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                l.add(new PhoneSong(o.getString("i"), o.getString("t"), o.optString("a")));
+            }
+            library = l;
+            redraw();
+            return "{}";
+        }
+        if (what.equals("PUT /videos")) {
+            save(in, safeName(asked.get("name"), true), length, videoFolders(context));
+            UsbLog.add("phone link: a video came, " + (length >> 10) + " KB");
+            return "{}";
+        }
         if (what.equals("PUT /songs")) {
-            save(in, asked.get("name"), length);
+            save(in, safeName(asked.get("name"), false), length, folders(context));
+            received++;
+            UsbLog.add("phone link: a song came, " + (length >> 10) + " KB");
+            main.removeCallbacks(readSongs);
+            main.postDelayed(readSongs, READ_AFTER_MS);
             return "{}";
         }
         throw new Refused(404, "unknown");
@@ -389,6 +437,46 @@ final class CarServer {
 
     private void redraw() { main.post(show); }
 
+    // ---- Battery and links -----------------------------------------------------------------
+
+    private int battery = -1;
+    private boolean charging;
+
+    private void tellBattery(String percent, boolean charging) {
+        int now = -1;
+        try {
+            if (percent != null) now = Math.max(0, Math.min(100, Integer.parseInt(percent)));
+        } catch (NumberFormatException unknown) {
+            // Then it isn't shown.
+        }
+        synchronized (orders) {
+            boolean same = now == battery && charging == this.charging;
+            battery = now;
+            this.charging = charging;
+            if (same) return;
+        }
+        redraw();
+    }
+
+    /** The phone's battery as text, or null when it isn't known now. */
+    String battery() {
+        synchronized (orders) {
+            return battery < 0 || !listening() ? null : battery + "%" + (charging ? " +" : "");
+        }
+    }
+
+    private void open(String url) throws IOException {
+        // Only web pages: other links could start anything on this unit.
+        if (url == null || !url.matches("(?i)https?://[^\\s]+")) throw new Refused(400, "not a web link");
+        try {
+            context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException noBrowser) {
+            throw new Refused(501, "no browser");
+        }
+        UsbLog.add("phone link: opened a web page");
+    }
+
     // ---- What is done here to the phone's song ---------------------------------------------
 
     private static final long WAIT_MS = 20000, AWAY_MS = 4000;
@@ -399,23 +487,64 @@ final class CarServer {
     private long waitedAt;
     private String playingTitle, playingArtist;
     private boolean told;
-    private long seekTo = -1;
+    /** What the phone should do next, or null. */
+    private JSONObject order;
+
+    /** A song in Grim on the phone. */
+    static final class PhoneSong {
+        final String id, title, artist, words;
+
+        PhoneSong(String id, String title, String artist) {
+            this.id = id;
+            this.title = title;
+            this.artist = artist;
+            words = SongLibrary.letters(title + " " + artist);
+        }
+    }
+
+    /** Null until the phone sent it since this app started. */
+    private volatile List<PhoneSong> library;
+
+    /** The songs in Grim on the phone. Empty when no phone told them. */
+    List<PhoneSong> library() {
+        List<PhoneSong> l = library;
+        return l == null || !on() ? Collections.<PhoneSong>emptyList() : l;
+    }
+
+    /** Plays a song on the phone. False when Grim isn't listening. */
+    boolean play(PhoneSong s) {
+        synchronized (orders) {
+            if (!listening()) return false;
+            try {
+                order = new JSONObject().put("do", "play").put("id", s.id);
+            } catch (org.json.JSONException never) {
+                return false;
+            }
+            orders.notifyAll();
+        }
+        SongPlayer.get(context).pause();
+        BtLink.get().expectPlaying();
+        UsbLog.add("phone link: chose a song");
+        return true;
+    }
 
     /** Waits until the person does something here, or a while. */
     private String order(String title, String artist, boolean told) throws Exception {
-        if (title == null || title.isEmpty()) throw new Refused(400, "no title");
+        if (title != null && title.isEmpty()) title = null;
         synchronized (orders) {
             int me = ++newest;
             orders.notifyAll();
-            boolean other = !title.equals(playingTitle);
-            if (other) seekTo = -1;
+            boolean other = title == null ? playingTitle != null : !title.equals(playingTitle);
+            // A place in the last song means nothing in this one.
+            if (other && order != null && "seek".equals(order.optString("do"))) order = null;
+            if (library == null && order == null) order = new JSONObject().put("do", "library");
             playingTitle = title;
             playingArtist = artist;
             this.told = told;
             waiting = true;
             if (other) redraw();
             long until = System.currentTimeMillis() + WAIT_MS;
-            while (me == newest && seekTo < 0 && socket != null) {
+            while (me == newest && order == null && socket != null) {
                 long left = until - System.currentTimeMillis();
                 if (left <= 0) break;
                 orders.wait(left);
@@ -424,22 +553,22 @@ final class CarServer {
             waiting = false;
             waitedAt = System.currentTimeMillis();
             if (told) main.postDelayed(show, AWAY_MS + 200); // The name goes away with the phone.
-            if (seekTo < 0) return "{}";
-            long to = seekTo;
-            seekTo = -1;
-            return new JSONObject().put("do", "seek").put("ms", to).toString();
+            if (order == null) return "{}";
+            String now = order.toString();
+            order = null;
+            return now;
         }
     }
 
     /** Between two requests the phone is still there. */
-    private boolean listening() { return socket != null && playingTitle != null && (waiting || Math.abs(System.currentTimeMillis() - waitedAt) < AWAY_MS); }
+    private boolean listening() { return socket != null && (waiting || Math.abs(System.currentTimeMillis() - waitedAt) < AWAY_MS); }
 
     /** The name of a song that the phone can't send over Bluetooth, or null. */
     static String toldTitle() {
         CarServer s = instance;
         if (s == null) return null;
         synchronized (s.orders) {
-            return s.told && s.listening() ? s.playingTitle : null;
+            return s.told && s.playingTitle != null && s.listening() ? s.playingTitle : null;
         }
     }
 
@@ -456,14 +585,18 @@ final class CarServer {
         final BtLink bt = BtLink.get();
         if (!bt.connected() || bt.title() == null || bt.lengthMs() <= 0) return null;
         synchronized (orders) {
-            if (!listening() || !SongLibrary.plain(playingTitle).equals(SongLibrary.plain(bt.title()))) return null;
+            if (!listening() || playingTitle == null || !SongLibrary.plain(playingTitle).equals(SongLibrary.plain(bt.title()))) return null;
         }
         return new ProgressLine.Seeker() {
             @Override
             public void onSeek(float part) {
                 long to = (long) (part * bt.lengthMs());
                 synchronized (orders) {
-                    seekTo = to;
+                    try {
+                        order = new JSONObject().put("do", "seek").put("ms", to);
+                    } catch (org.json.JSONException never) {
+                        return;
+                    }
                     orders.notifyAll();
                 }
                 bt.moved(to);
@@ -496,10 +629,14 @@ final class CarServer {
     // ---- Songs ---------------------------------------------------------------------------
 
     /** Where songs from the phone are: on each drive, in the one folder that Android lets this app write to. */
-    static File[] folders(Context c) {
+    static File[] folders(Context c) { return own(c, "From iPhone"); }
+
+    static File[] videoFolders(Context c) { return own(c, "Videos from iPhone"); }
+
+    private static File[] own(Context c, String name) {
         File[] own = c.getExternalFilesDirs(null);
-        java.util.List<File> l = new java.util.ArrayList<File>();
-        for (File f : own) if (f != null) l.add(new File(f, "From iPhone"));
+        List<File> l = new ArrayList<File>();
+        for (File f : own) if (f != null) l.add(new File(f, name));
         return l.toArray(new File[0]);
     }
 
@@ -514,21 +651,20 @@ final class CarServer {
     }
 
     /** The name without anything that leads to another folder or that a USB stick can't store. */
-    static String safeName(String name) throws IOException {
+    static String safeName(String name, boolean video) throws IOException {
         if (name == null) throw new Refused(400, "no name");
         String n = name.replace('\\', '/');
         n = n.substring(n.lastIndexOf('/') + 1).replaceAll("[\\x00-\\x1f:*?\"<>|]", "_").trim();
         if (n.length() > 120) n = n.substring(0, 110).trim() + n.substring(n.lastIndexOf('.') < 0 ? n.length() : Math.max(110, n.lastIndexOf('.')));
-        if (!SongLibrary.isSong(new File(n))) throw new Refused(415, "not a song");
+        boolean right = video ? n.toLowerCase(Locale.US).endsWith(".mp4") && !n.startsWith(".") : SongLibrary.isSong(new File(n));
+        if (!right) throw new Refused(415, "wrong kind of file");
         return n;
     }
 
-    private void save(InputStream in, String name, long length) throws IOException {
-        String safe = safeName(name);
-        if (length > LARGEST_SONG) throw new Refused(413, "too big");
+    private void save(InputStream in, String safe, long length, File[] all) throws IOException {
+        if (length > LARGEST_FILE) throw new Refused(413, "too big");
         File dir = null;
         // The USB stick comes last in the list and goes first here, because it has the most room.
-        File[] all = folders(context);
         for (int i = all.length - 1; i >= 0 && dir == null; i--) {
             all[i].mkdirs();
             if (all[i].isDirectory() && all[i].canWrite() && all[i].getUsableSpace() > length + KEEP_FREE) dir = all[i];
@@ -549,10 +685,6 @@ final class CarServer {
         } finally {
             part.delete();
         }
-        received++;
-        UsbLog.add("phone link: a song came, " + (length >> 10) + " KB");
-        main.removeCallbacks(readSongs);
-        main.postDelayed(readSongs, READ_AFTER_MS);
     }
 
     private final Runnable readSongs = new Runnable() {

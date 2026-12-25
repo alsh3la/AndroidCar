@@ -184,7 +184,7 @@ final class Covers {
     }
 
     /** The cover that the phone sent, or else one from the web if that is on. */
-    private static void withoutFile(final Context c, final String title, final String artist, final int size,
+    static void withoutFile(final Context c, final String title, final String artist, final int size,
                                     final boolean goOnline, final Listener l) {
         final File sent = title == null ? null : keptFile(c, title, artist);
         if (sent == null || !sent.isFile()) {

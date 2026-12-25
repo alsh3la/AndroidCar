@@ -296,6 +296,10 @@ final class Words {
                 "Address: ", "العنوان: ",
                 "Paired phones: ", "الهواتف المقترنة: ",
                 "Songs received: ", "الأغاني المستلمة: ",
+                "iPhone", "الآيفون",
+                "In Grim on your iPhone", "في Grim على الآيفون",
+                "Grim isn't answering. Open it on your iPhone and try again.", "لا يستجيب Grim. افتحه على الآيفون وحاول مرة أخرى.",
+                "Play on the iPhone: ", "تشغيل على الآيفون: ",
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

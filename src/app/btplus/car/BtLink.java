@@ -358,6 +358,13 @@ final class BtLink {
         source = demo() ? 0 : -1;
     }
 
+    /** The phone was asked in another way to play. */
+    void expectPlaying() {
+        if (source == BLUETOOTH) return;
+        useBluetoothSound();
+        wantsPlaying = true;
+    }
+
     void playPause() {
         if (source != BLUETOOTH && !soundAsked && !silentSwitch) {
             useBluetoothSound();

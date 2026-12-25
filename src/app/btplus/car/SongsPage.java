@@ -32,12 +32,14 @@ final class SongsPage {
     private final SongPlayer player;
     private final LinearLayout root;
     private boolean picking;
+    /** The last song that was chosen from the phone didn't reach it. */
+    private boolean phoneAway;
     /** The folder shown in the picker, or null for the list of drives. */
     private File looking;
     private String shape;
     private int shownVersion = -1;
 
-    private static final int ALL = 0, ARTISTS = 1, ALBUMS = 2, PLAYLISTS = 3;
+    private static final int ALL = 0, ARTISTS = 1, ALBUMS = 2, PLAYLISTS = 3, PHONE = 4;
     private static final int ART = 222;
 
     /** An artist or an album, with its songs in the order of the list. */
@@ -86,7 +88,7 @@ final class SongsPage {
     }
 
     void update() {
-        String now = picking ? "pick" + looking : library.folder() == null ? "empty" : "list";
+        String now = picking ? "pick" + looking : library.folder() == null && !phoneKnown() ? "empty" : "list";
         if (!now.equals(shape)) {
             shape = now;
             shownVersion = -1;
@@ -94,7 +96,7 @@ final class SongsPage {
             list = null;
             root.removeAllViews();
             if (picking) buildPicker();
-            else if (library.folder() == null) buildEmpty();
+            else if (library.folder() == null && !phoneKnown()) buildEmpty();
             else buildList();
         }
         if (list != null) updateList();
@@ -110,6 +112,8 @@ final class SongsPage {
     }
 
     // ---- Songs ---------------------------------------------------------------------------
+
+    private boolean phoneKnown() { return !CarServer.get(look.context).library().isEmpty(); }
 
     private void buildEmpty() {
         LinearLayout c = look.column();
@@ -127,7 +131,7 @@ final class SongsPage {
     private void buildList() {
         LinearLayout left = look.column();
         LinearLayout top = look.row();
-        String[] names = {"All", "Artists", "Albums", "Playlists"};
+        String[] names = {"All", "Artists", "Albums", "Playlists", "iPhone"};
         chips = new TextView[names.length];
         for (int i = 0; i < names.length; i++) {
             final int which = i;
@@ -289,6 +293,9 @@ final class SongsPage {
         boolean moved = s != shownSong || player.playing() != shownPlaying;
         if (shownVersion != library.version()) {
             shownVersion = library.version();
+            chips[PHONE].setVisibility(phoneKnown() ? View.VISIBLE : View.GONE);
+            if (!phoneKnown() && mode == PHONE) mode = ALL;
+            if (library.folder() == null) mode = PHONE;
             songs = library.songs();
             fill();
             for (int i = 0; i < chips.length; i++) {
@@ -296,7 +303,7 @@ final class SongsPage {
                 chips[i].setBackground(look.round(i == mode ? look.accent : Look.PANEL, 30));
             }
             back.setVisibility(group == null ? View.GONE : View.VISIBLE);
-            note.setText(songs.isEmpty() ? library.scanning() ? Words.of("Looking for songs…")
+            note.setText(mode == PHONE ? Words.of("In Grim on your iPhone") + "    " + count(rows.size()) : songs.isEmpty() ? library.scanning() ? Words.of("Looking for songs…")
                     : !library.found() ? Words.of("This folder can't be read. Is the USB stick in? Tap Refresh once it is.")
                     : Words.of("No songs in this folder.") : rows.isEmpty() ? search.isEmpty() && mode == PLAYLISTS && group == null
                     ? Words.of("No playlists yet. Tap a star, or make lists on a computer.") : Words.of("Nothing matches.")
@@ -306,8 +313,8 @@ final class SongsPage {
             adapter.notifyDataSetChanged();
         }
         panel.setVisibility(s == null ? View.GONE : View.VISIBLE);
-        Look.put(message, player.problem());
-        boolean trouble = songs.isEmpty() && !library.scanning() || player.problem() != null;
+        Look.put(message, mode == PHONE && phoneAway ? Words.of("Grim isn't answering. Open it on your iPhone and try again.") : player.problem());
+        boolean trouble = mode != PHONE && songs.isEmpty() && !library.scanning() || player.problem() != null;
         again.setVisibility(trouble ? View.VISIBLE : View.GONE);
         shownPlaying = player.playing();
         if (s == null) return;
@@ -334,6 +341,10 @@ final class SongsPage {
         favorites = new HashSet<SongLibrary.Song>(library.favorites());
         if (mode == PLAYLISTS) {
             fillLists(words);
+            return;
+        }
+        if (mode == PHONE) {
+            for (CarServer.PhoneSong s : CarServer.get(look.context).library()) if (s.words.contains(words)) rows.add(s);
             return;
         }
         Map<String, Group> groups = new TreeMap<String, Group>(Collator.getInstance());
@@ -377,6 +388,36 @@ final class SongsPage {
                 return;
             }
         }
+    }
+
+    private void playOnPhone(CarServer.PhoneSong s) {
+        phoneAway = !CarServer.get(look.context).play(s);
+        updateList();
+    }
+
+    private void fillPhoneRow(LinearLayout r, final CarServer.PhoneSong s) {
+        final ArtView small = (ArtView) r.getChildAt(0);
+        LinearLayout words = (LinearLayout) r.getChildAt(1);
+        TextView name = (TextView) words.getChildAt(0);
+        name.setText(s.title);
+        name.setTextColor(s.title.equals(BtLink.get().title()) && !NowPlaying.isFile(look.context) ? look.accent : Look.TEXT);
+        Look.put((TextView) words.getChildAt(1), s.artist);
+        r.getChildAt(2).setVisibility(View.GONE);
+        if (small.getTag() != s) {
+            small.setSong(s.title + s.artist, look.accent);
+            small.setTag(s);
+            Covers.withoutFile(look.context, s.title, s.artist, look.px(72), false, new Covers.Listener() {
+                @Override
+                public void onCover(Bitmap b) { small.setCover(b); }
+                @Override
+                public boolean wanted() { return small.getTag() == s; }
+            });
+        }
+        r.setContentDescription(Words.of("Play on the iPhone: ") + s.title);
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { playOnPhone(s); }
+        });
     }
 
     /** The songs of a row's list, to play on from there. */
@@ -431,6 +472,10 @@ final class SongsPage {
                 frame.addView(r, look.wide(0));
             }
             final Object item = rows.get(i);
+            if (item instanceof CarServer.PhoneSong) {
+                fillPhoneRow((LinearLayout) frame.getChildAt(0), (CarServer.PhoneSong) item);
+                return frame;
+            }
             final Group g = item instanceof Group ? (Group) item : null;
             final SongLibrary.Song s = g == null ? (SongLibrary.Song) item : g.songs.get(0);
             LinearLayout r = (LinearLayout) frame.getChildAt(0), words = (LinearLayout) r.getChildAt(1);

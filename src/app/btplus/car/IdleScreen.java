@@ -16,8 +16,10 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
@@ -62,7 +64,16 @@ final class IdleScreen {
     }
 
     /** All videos on the stick, in order of name. */
-    static List<File> all(Context c) { return Stick.files(c, Stick.VIDEOS, ".mp4", ".m4v"); }
+    static List<File> all(Context c) {
+        List<File> all = new ArrayList<File>(Stick.files(c, Stick.VIDEOS, ".mp4", ".m4v"));
+        for (File dir : CarServer.videoFolders(c)) {
+            File[] sent = dir.listFiles();
+            if (sent == null) continue;
+            Arrays.sort(sent);
+            for (File f : sent) if (f.getName().toLowerCase(Locale.US).endsWith(".mp4")) all.add(f);
+        }
+        return all;
+    }
 
     /** The names of the videos that the person left out. */
     static Set<String> leftOut(Context c) { return new HashSet<String>(prefs(c).getStringSet("idleLeftOut", new HashSet<String>())); }
