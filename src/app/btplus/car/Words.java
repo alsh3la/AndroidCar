@@ -415,6 +415,12 @@ final class Words {
                 "Reading the stick…", "جارٍ قراءة الفلاش…",
                 "Put videos on the USB stick, or send one from Grim on your iPhone.", "ضع فيديوهات على فلاش USB، أو أرسل واحدًا من Grim على الآيفون.",
                 "Delete this video?", "حذف هذا الفيديو؟",
+                "Files on the USB stick", "ملفات فلاش USB",
+                "Allow", "السماح",
+                "Grim can look at the files. To let it change or delete them, allow it once for this stick.", "يستطيع Grim عرض الملفات. للسماح له بتغييرها أو حذفها، وافق مرة واحدة لهذا الفلاش.",
+                "Grim can look at the files, change them and delete them.", "يستطيع Grim عرض الملفات وتغييرها وحذفها.",
+                "This unit can't allow changes on the USB stick.", "لا يستطيع هذا الجهاز السماح بتغيير ملفات فلاش USB.",
+                "Changes on the USB stick aren't allowed yet. If a list opens, pick the whole stick.", "لم يُسمح بعد بتغيير ملفات فلاش USB. إذا ظهرت قائمة، فاختر الفلاش كاملاً.",
                 "Delete: ", "حذف: "
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);

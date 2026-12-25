@@ -10,7 +10,9 @@ ANDROID=${ANDROID:-/usr/lib/android-sdk/platforms/android-23/android.jar}
 CP=$(ls "$LIB"/*.jar | tr '\n' ':')../out/classes:$ANDROID
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 mkdir -p out "$OUT/all"
-javac -nowarn -d "$OUT/all" -cp "$(ls "$SDK"/*-14-*.jar | head -1):$CP" $(find t android androidx -name '*.java') || exit 1
+# Extends one of Android's classes, so it is built against the plain Android like the app.
+javac -nowarn -d "$OUT/all" -cp "$ANDROID" t/StickProvider.java || exit 1
+javac -nowarn -d "$OUT/all" -cp "$OUT/all:$(ls "$SDK"/*-14-*.jar | head -1):$CP" $(find t android androidx -name '*.java' ! -name StickProvider.java) || exit 1
 # Lets the tests use the app's real manifest, layouts and pictures.
 mkdir -p "$OUT/all/com/android/tools"
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.btplus.car\n' \
@@ -25,3 +27,4 @@ wait
 # These need a fresh start and the port of the phone link, so they run one after the other.
 run all t.One welcome
 run all t.One films
+run all t.One stickFiles

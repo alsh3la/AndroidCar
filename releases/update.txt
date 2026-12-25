@@ -1,4 +1,4 @@
-22
-0.22
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.22.apk
-Watch videos from the USB stick, or send one from your iPhone. The old call bar should disappear after each call.
+23
+0.23
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.23.apk
+Open, send, rename and delete the files on your USB stick from Grim on your iPhone.

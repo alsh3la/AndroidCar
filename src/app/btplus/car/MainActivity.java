@@ -100,6 +100,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             showPosition();
             java.io.File chosen = Videos.takeAsked();
             if (chosen != null) watch(chosen);
+            if (StickFiles.takeWanted()) askForStick();
             // Nobody touches the screen during a film, which isn't idle time.
             if (video.showing()) idle.touched();
             if (Guide.takeBegan() && page != DRIVE && !bt.inCall()) {
@@ -1150,8 +1151,35 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Grim on your iPhone"), linkNote, linkForget, linkSwitch), look.wide(0));
+        boolean locked = StickFiles.locked(this) != null;
+        View allow = action(Words.of("Allow"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askForStick(); }
+        });
+        allow.setVisibility(locked ? View.VISIBLE : View.GONE);
+        page.addView(look.setting(Words.of("Files on the USB stick"), note(locked
+                ? "Grim can look at the files. To let it change or delete them, allow it once for this stick."
+                : "Grim can look at the files, change them and delete them."), allow), look.wide(14));
         showLink();
     }
+
+    /** Android's own question, because this app may only write to a folder of its own. */
+    private void askForStick() {
+        java.io.File drive = StickFiles.locked(this);
+        if (drive != null && !StickFiles.ask(this, drive)) say("This unit can't allow changes on the USB stick.");
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent answer) {
+        super.onActivityResult(request, result, answer);
+        if (request != StickFiles.ASK || result != RESULT_CANCELED && StickFiles.allowed(this, answer)) {
+            if (request == StickFiles.ASK && page == SETUP) go(SETUP);
+            return;
+        }
+        say("Changes on the USB stick aren't allowed yet. If a list opens, pick the whole stick.");
+    }
+
+    private void say(String words) { android.widget.Toast.makeText(this, Words.of(words), android.widget.Toast.LENGTH_LONG).show(); }
 
     private void showLink() {
         CarServer link = CarServer.get(this);

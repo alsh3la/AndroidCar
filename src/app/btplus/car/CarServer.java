@@ -63,6 +63,13 @@ import java.util.concurrent.Executors;
  * PUT  /movies?name=a.mp4          a video to watch; it isn't used for the idle screen. DELETE /movies?id=.. removes one of mine
  * POST /watch?id=..                plays a video once; with do=toggle, stop, back or ahead instead, it steers the one on the screen
  * GET  /watch                      {"now": {..}} as in /movies, or {}. It doesn't read the stick, so it can be asked often
+ * GET  /files?at=1A2B-3C4D/Music  {"open": true, "free": bytes, "items": [{"n": "a.mp3", "s": size, "t": changed, ms}, {"n": "Amr", "d": true}]}
+ *                                  a folder on the USB stick; without at, the drives with their title. open: changes are allowed
+ * GET  /file?at=..                 the file itself
+ * PUT  /file?at=folder&name=..     saves a file there; 409 if the name is taken, unless replace=1
+ * DELETE /file?at=..               deletes a file, or a folder with everything in it
+ * POST /folder?at=folder&name=..   makes a folder; POST /rename?at=..&name=.. renames. For all changes 423 means that
+ *                                  Android must allow them first; the question is then on this screen
  * POST /open?url=https://...       opens a web page here
  * POST /navigate?to=...&name=...    shows the way to an address or "latitude,longitude"; as=home or as=work saves it instead
  *                                  Answers {"route": "...", "name": "..."} when the person chose the phone for directions.
@@ -334,7 +341,8 @@ final class CarServer {
                 }
                 answer = new JSONObject().put("error", r.getMessage()).toString();
             }
-            write(phone, status, answer);
+            // A file has gone out already.
+            if (answer != null) write(phone, status, answer);
         } catch (Exception broken) {
             UsbLog.add("phone link: " + broken.getClass().getSimpleName());
         } finally {
@@ -394,6 +402,15 @@ final class CarServer {
         String who = heads.get("authorization");
         if (who == null || !who.startsWith("Bearer ") || !tokens().contains(who.substring(7))) throw new Refused(401, "not paired");
         if (what.equals("GET /songs")) return songs();
+        if (what.equals("GET /files")) return files(asked.get("at"));
+        if (what.equals("GET /file")) {
+            sendFile(phone, place(asked.get("at")));
+            return null;
+        }
+        if (what.equals("PUT /file") || what.equals("DELETE /file") || what.equals("POST /folder") || what.equals("POST /rename")) {
+            change(what, asked, in, length);
+            return "{}";
+        }
         if (what.equals("GET /watch")) return new JSONObject().putOpt("now", VideoScreen.now()).toString();
         if (what.equals("GET /movies")) return movies();
         if (what.equals("DELETE /movies")) {
@@ -881,7 +898,7 @@ final class CarServer {
         return b.toString("UTF-8");
     }
 
-    private static void copy(InputStream in, java.io.OutputStream out, long length) throws IOException {
+    static void copy(InputStream in, java.io.OutputStream out, long length) throws IOException {
         byte[] b = new byte[65536];
         while (length > 0) {
             int n = in.read(b, 0, (int) Math.min(b.length, length));
@@ -889,6 +906,103 @@ final class CarServer {
             out.write(b, 0, n);
             length -= n;
         }
+    }
+
+    // ---- The files on the stick ----------------------------------------------------------
+
+    private static final int MOST_FILES = 3000;
+
+    private File place(String at) throws IOException {
+        File f = at == null ? null : StickFiles.at(context, at);
+        if (f == null || !f.exists()) throw new Refused(404, "not there");
+        return f;
+    }
+
+    private String files(String at) throws Exception {
+        JSONArray items = new JSONArray();
+        if (at == null || at.isEmpty()) {
+            for (File d : SongLibrary.drives(context)) {
+                items.put(new JSONObject().put("n", d.getName()).put("title", SongLibrary.driveName(d)).put("d", true)
+                        .put("free", d.getUsableSpace()).put("total", d.getTotalSpace()));
+            }
+            return new JSONObject().put("items", items).toString();
+        }
+        File folder = place(at);
+        if (!folder.isDirectory()) throw new Refused(400, "not a folder");
+        for (File f : StickFiles.list(folder)) {
+            if (items.length() >= MOST_FILES) break;
+            JSONObject o = new JSONObject().put("n", f.getName());
+            if (f.isDirectory()) o.put("d", true);
+            else o.put("s", f.length()).put("t", f.lastModified());
+            items.put(o);
+        }
+        return new JSONObject().put("open", StickFiles.open(context, folder)).put("free", folder.getUsableSpace()).put("items", items).toString();
+    }
+
+    private static void sendFile(Socket phone, File f) throws IOException {
+        if (!f.isFile()) throw new Refused(400, "not a file");
+        long length = f.length();
+        InputStream from;
+        try {
+            from = StickFiles.read(f);
+        } catch (IOException unreadable) {
+            throw new Refused(403, "can't be read");
+        }
+        try {
+            java.io.OutputStream out = phone.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + length
+                    + "\r\nConnection: close\r\n\r\n").getBytes("US-ASCII"));
+            copy(from, out, length);
+            out.flush();
+            phone.shutdownOutput();
+        } finally {
+            from.close();
+        }
+    }
+
+    private void change(String what, Map<String, String> asked, InputStream in, long length) throws IOException {
+        File f = place(asked.get("at"));
+        String name = StickFiles.name(asked.get("name"));
+        try {
+            if (what.equals("DELETE /file")) {
+                if (StickFiles.mustStay(context, f)) throw new Refused(403, "must stay");
+                StickFiles.delete(context, f);
+            } else {
+                if (name == null) throw new Refused(400, "no name");
+                boolean rename = what.equals("POST /rename");
+                if (rename && StickFiles.mustStay(context, f)) throw new Refused(403, "must stay");
+                if (!rename && !f.isDirectory()) throw new Refused(400, "not a folder");
+                File end = new File(rename ? f.getParentFile() : f, name);
+                boolean save = what.equals("PUT /file");
+                // On a stick "a.mp3" and "A.mp3" are the same file, so this only changes the letters.
+                boolean itself = rename && end.getName().equalsIgnoreCase(f.getName());
+                if (end.exists() && !itself && !(save && end.isFile() && "1".equals(asked.get("replace")))) throw new Refused(409, "name taken");
+                if (rename) {
+                    StickFiles.rename(context, f, name);
+                } else if (save) {
+                    if (length < 0 || length > LARGEST_FILE) throw new Refused(length < 0 ? 411 : 413, "wrong length");
+                    if (f.getUsableSpace() < length + KEEP_FREE) throw new Refused(507, "no room");
+                    StickFiles.save(context, in, length, f, name);
+                } else {
+                    StickFiles.makeFolder(context, f, name);
+                }
+            }
+        } catch (StickFiles.Locked locked) {
+            StickFiles.want(context);
+            throw new Refused(423, locked.getMessage());
+        } catch (Refused known) {
+            throw known;
+        } catch (IOException failed) {
+            UsbLog.add("phone link: " + what + " failed: " + failed.getClass().getSimpleName());
+            throw new Refused(500, "couldn't be done");
+        } catch (RuntimeException refused) {
+            // Android's provider refuses with several kinds.
+            UsbLog.add("phone link: " + what + " refused: " + refused.getClass().getSimpleName());
+            throw new Refused(403, "Android refused");
+        }
+        UsbLog.add("phone link: files changed, " + what);
+        main.removeCallbacks(readSongs);
+        main.postDelayed(readSongs, 3000);
     }
 
     // ---- Songs ---------------------------------------------------------------------------
