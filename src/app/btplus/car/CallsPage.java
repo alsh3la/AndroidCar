@@ -294,7 +294,7 @@ final class CallsPage {
         e.setTextColor(Look.TEXT);
         e.setHintTextColor(Look.SOFT);
         e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, look.px(22));
-        e.setBackground(look.round(Look.PANEL, 14));
+        e.setBackground(look.round(Look.PANEL, Look.PILL));
         e.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         e.setPadding(look.px(20), 0, look.px(20), 0);
         e.setMaxLines(1);
@@ -350,7 +350,7 @@ final class CallsPage {
                 final String key = keys[i];
                 TextView t = look.text(key, 30, Look.TEXT, true);
                 Look.center(t);
-                t.setBackground(look.round(Look.PANEL, 14));
+                t.setBackground(look.round(Look.PANEL, 20));
                 t.setContentDescription("Key " + key);
                 t.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -403,7 +403,7 @@ final class CallsPage {
                 r = look.row();
                 r.setPaddingRelative(look.px(14), look.px(8), look.px(10), look.px(8));
                 r.setMinimumHeight(look.px(76));
-                r.setBackground(look.round(Look.PANEL, 14));
+                r.setBackground(look.round(Look.PANEL, 20));
                 r.addView(new Avatar(look.context), look.at(look.px(54), look.px(54), 0, 0, 14));
                 LinearLayout words = look.column();
                 TextView name = look.text("", 24, Look.TEXT, false), under = look.text("", 18, Look.SOFT, false);

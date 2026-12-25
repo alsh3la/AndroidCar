@@ -28,6 +28,8 @@ final class Look {
     static final String[] ACCENT_NAMES = {"Blue", "Red", "Amber", "Green"};
     /** The choice of color that means the theme's own one. */
     static final int THEME_ACCENT = -1;
+    /** Corners so round that both ends of a button are half circles. */
+    static final float PILL = 40;
     static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT,
             WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -81,7 +83,17 @@ final class Look {
     }
 
     TextView text(String words, float size, int color, boolean strong) {
-        TextView t = new TextView(context);
+        return write(new TextView(context), words, size, color, strong);
+    }
+
+    /** One line that slides by when it is too long. */
+    TextView sliding(float size, int color) {
+        TextView t = write(new SlideText(context), "", size, color, true);
+        oneLine(t);
+        return t;
+    }
+
+    private TextView write(TextView t, String words, float size, int color, boolean strong) {
         t.setText(words);
         t.setTextColor(color);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * unit);
@@ -111,8 +123,8 @@ final class Look {
         TextView t = text(words, 22, main ? ON_ACCENT : TEXT, true);
         center(t);
         t.setPadding(px(28), 0, px(28), 0);
-        t.setBackground(round(main ? accent : RAISED, 14));
-        return t;
+        t.setBackground(round(main ? accent : RAISED, PILL));
+        return Press.on(t);
     }
 
     RippleDrawable round(int color, float radius) {
@@ -184,7 +196,7 @@ final class Look {
     /** A button in a color of its own, such as Answer. */
     TextView button(String words, int color) {
         TextView t = button(words, true);
-        t.setBackground(round(color, 14));
+        t.setBackground(round(color, PILL));
         return t;
     }
 }

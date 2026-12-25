@@ -21,7 +21,7 @@ printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_pack
 cp -r "$OUT/all" "$OUT/sim" && rm -rf "$OUT/sim/android/tw"
 run() { java -Drobolectric.offline=true -Drobolectric.dependency.dir="$SDK" -cp "$OUT/$1:$CP" "${@:2}" 2>&1 | grep -E ' ok=|Error|UiTest.java'; }
 run all t.One calls normal & run all t.One alone names log & run all t.One android81 unreachable &
-run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run all t.One stickReady lyricFiles & run all t.One home panels callOver & run all t.One keys idle clocks & run all t.One backup flac &
+run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run all t.One stickReady lyricFiles & run all t.One home panels callOver & run all t.One keys idle clocks & run all t.One flac polish &
 run all t.One link grim phoneSongs map fromPhone & run sim t.Two sim & run all t.One guide speed bar autoStart mapLinks savedCovers savedOnStick &
 wait
 # These need a fresh start and the port of the phone link, so they run one after the other.
@@ -31,3 +31,4 @@ run all t.One stickFiles
 run all t.One faces
 run all t.One start
 run all t.One mend
+run all t.One backup

@@ -27,7 +27,7 @@ final class LyricsBox {
     private final ScrollView view;
     private final LinearLayout column;
     private final IconButton button;
-    private final boolean phoneOnly;
+    private final boolean phoneOnly, apart;
     private String song;
     private Lyrics lyrics;
     private int shown = -2;
@@ -36,22 +36,26 @@ final class LyricsBox {
      * Adds itself and its button to the frame that holds the cover. The button hides while there
      * are no lyrics. On the Music page only the phone's song counts, not a file that plays.
      */
-    LyricsBox(Look look, FrameLayout over, boolean phoneOnly) {
+    LyricsBox(Look look, FrameLayout over, boolean phoneOnly) { this(look, over, phoneOnly, null); }
+
+    /** With a button that has its own place on the page. */
+    LyricsBox(Look look, FrameLayout over, boolean phoneOnly, IconButton own) {
+        apart = own != null;
         this.look = look;
         this.phoneOnly = phoneOnly;
         column = look.column();
         view = new ScrollView(look.context);
         view.setVerticalScrollBarEnabled(false);
-        view.setBackground(look.round(0xD9000000, 14));
+        view.setBackground(look.round(0xD9000000, 26));
         view.setClipToOutline(true);
         view.addView(column, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP));
         over.addView(view, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
         view.setVerticalFadingEdgeEnabled(true);
         view.setFadingEdgeLength(look.px(90));
-        button = new IconButton(look.context);
+        button = own != null ? own : new IconButton(look.context);
         FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(look.px(68), look.px(68), Gravity.BOTTOM | Gravity.END);
         b.setMargins(look.px(12), look.px(12), look.px(12), look.px(12));
-        over.addView(button, b);
+        if (own == null) over.addView(button, b);
         button.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -111,9 +115,9 @@ final class LyricsBox {
     }
 
     private void show() {
-        button.setVisibility(lyrics == null ? View.GONE : View.VISIBLE);
+        button.setVisibility(lyrics == null ? apart ? View.INVISIBLE : View.GONE : View.VISIBLE);
         button.set(open ? Signs.COVER : Signs.LYRICS, open ? Words.of("Cover") : Words.of("Lyrics"),
-                open ? look.accent : 0xB0000000, open ? Look.ON_ACCENT : 0xFFFFFFFF);
+                open ? look.accent : apart ? 0 : 0xB0000000, open ? Look.ON_ACCENT : apart ? Look.SOFT : 0xFFFFFFFF);
         view.setVisibility(open && lyrics != null ? View.VISIBLE : View.GONE);
         column.removeAllViews();
         shown = -2;

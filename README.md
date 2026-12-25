@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.27, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.28, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.27.apk](releases/bluetooth-plus-0.27.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.28.apk](releases/bluetooth-plus-0.28.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -77,7 +77,7 @@ Bluetooth+, then turn on **Be the car's GPS** in Grim's Car screen. Without news
 15 seconds, the unit's own GPS takes over again. Places and locations are never written to the log.
 
 With Google Maps, the driving screen can show only the next turn, the street and the arrival time while Maps
-guides in the background, so the unit doesn't have to draw the map. Allow it on the Map page. Bluetooth+ then
+guides in the background, so the unit doesn't have to draw the map. Allow it in Setup > Map. Bluetooth+ then
 reads Google Maps' notification and no other app's.
 
 With "Your iPhone" as the map app, Grim finds the way on the iPhone, and only the next turn shows here. Grim can also

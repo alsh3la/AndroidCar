@@ -53,6 +53,9 @@ final class ArtView extends View {
         return this;
     }
 
+    /** How round the corners are, as a part of the size. */
+    private static final float ROUND = 0.06f;
+
     private void fade(int ms) {
         if (still) return;
         if (motion != null) motion.cancel();
@@ -134,7 +137,7 @@ final class ArtView extends View {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(line);
         paint.setColor(0x26FFFFFF);
-        c.drawRoundRect(box, s * 0.04f, s * 0.04f, paint);
+        c.drawRoundRect(box, s * ROUND, s * ROUND, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 
@@ -151,13 +154,13 @@ final class ArtView extends View {
             paint.setColor(0xFFFFFFFF);
             paint.setFilterBitmap(true);
             paint.setShader(shader);
-            c.drawRoundRect(box, s * 0.04f, s * 0.04f, paint);
+            c.drawRoundRect(box, s * ROUND, s * ROUND, paint);
             paint.setShader(null);
             return;
         }
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(sleeve);
-        c.drawRoundRect(box, s * 0.04f, s * 0.04f, paint);
+        c.drawRoundRect(box, s * ROUND, s * ROUND, paint);
         paint.setColor(0xFF0B0E12);
         c.drawCircle(cx, cy, s * 0.41f, paint);
         paint.setStyle(Paint.Style.STROKE);

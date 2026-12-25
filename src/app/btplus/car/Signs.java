@@ -11,7 +11,7 @@ final class Signs {
             PHONE = 8, HANG_UP = 9, CLOSE = 10, STAR = 11, STAR_EMPTY = 12, DELETE = 13, MUTE = 14, SOUND = 15,
             SEARCH = 16, PIN = 17, WORK = 18, GRID = 19, BACK = 20, VIDEO = 21, MOON = 22, WIFI = 23, KEYPAD = 24,
             WHEEL = 25, NOTE = 26, LYRICS = 27, PERSON = 28, DEVICE = 29, SMALLER = 30, COVER = 31, GO = 32,
-            MISSED = 33, RECEIVED = 34, OUTGOING = 35;
+            MISSED = 33, RECEIVED = 34, OUTGOING = 35, SONGS = 36, SLIDERS = 37, FOLDER = 38;
 
     private static final Path path = new Path();
     private static final RectF box = new RectF();
@@ -31,6 +31,30 @@ final class Signs {
         sign(c, sign, p);
         c.restore();
         p.setStyle(Paint.Style.FILL);
+    }
+
+    /** Between play at 0 and pause at 1: the triangle parts into two bars. */
+    static void playPause(Canvas c, float t, float cx, float cy, float size, int color, Paint p) {
+        c.save();
+        c.translate(cx - size / 2, cy - size / 2);
+        c.scale(size / 24, size / 24);
+        p.setColor(color);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        for (int half = 0; half < 2; half++) {
+            path.reset();
+            shape(c, p, mix(PLAYS[half], PAUSES[half], t));
+        }
+        c.restore();
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private static final float[][] PLAYS = {{8, 5.5f, 13.25f, 8.75f, 13.25f, 15.25f, 8, 18.5f}, {13.25f, 8.75f, 18.5f, 12, 18.5f, 12, 13.25f, 15.25f}},
+            PAUSES = {{7, 6, 9, 6, 9, 18, 7, 18}, {15, 6, 17, 6, 17, 18, 15, 18}};
+
+    private static float[] mix(float[] a, float[] b, float t) {
+        float[] m = new float[a.length];
+        for (int i = 0; i < m.length; i++) m[i] = a[i] + (b[i] - a[i]) * t;
+        return m;
     }
 
     private static void sign(Canvas c, int sign, Paint p) {
@@ -280,6 +304,42 @@ final class Signs {
                 path.addRoundRect(box, 2.6f, 2.6f, Path.Direction.CW);
                 path.moveTo(10.8f, 18);
                 path.lineTo(13.2f, 18);
+                line(c, p, 2);
+                break;
+            case SONGS:
+                path.moveTo(4, 6.5f);
+                path.lineTo(20, 6.5f);
+                path.moveTo(4, 12);
+                path.lineTo(12.5f, 12);
+                path.moveTo(4, 17.5f);
+                path.lineTo(10, 17.5f);
+                path.moveTo(19, 17.5f);
+                path.lineTo(19, 11);
+                line(c, p, 2.2f);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(16.8f, 17.5f, 2.8f, p);
+                break;
+            case SLIDERS:
+                path.moveTo(3.5f, 8);
+                path.lineTo(12.5f, 8);
+                path.moveTo(18, 8);
+                path.lineTo(20.5f, 8);
+                path.addCircle(15.2f, 8, 2.6f, Path.Direction.CW);
+                path.moveTo(3.5f, 16);
+                path.lineTo(6, 16);
+                path.moveTo(11.5f, 16);
+                path.lineTo(20.5f, 16);
+                path.addCircle(8.8f, 16, 2.6f, Path.Direction.CW);
+                line(c, p, 2);
+                break;
+            case FOLDER:
+                path.moveTo(3.5f, 18.5f);
+                path.lineTo(3.5f, 5.5f);
+                path.lineTo(9.3f, 5.5f);
+                path.lineTo(11.6f, 8.3f);
+                path.lineTo(20.5f, 8.3f);
+                path.lineTo(20.5f, 18.5f);
+                path.close();
                 line(c, p, 2);
                 break;
             case COVER:

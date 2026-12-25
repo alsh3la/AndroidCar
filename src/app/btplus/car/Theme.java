@@ -12,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -112,11 +113,45 @@ final class Theme {
     /** Whether covers may color the background now. */
     static boolean tints() { return now == null || now.coverColors && nowPicture == null; }
 
+    static boolean pictured() { return nowPicture != null; }
+
+    /** Shows the wallpaper clearly, or faded behind a list. */
+    static void clear(View behind, boolean clear) {
+        if (!(behind.getBackground() instanceof Picture)) return;
+        final Picture p = (Picture) behind.getBackground();
+        final int from = p.shade, to = clear ? p.least : FADED;
+        if (from == to) return;
+        Motion.run(behind, 200, new Motion.Step() {
+            @Override
+            public void at(float t) {
+                p.shade = Math.round(from + (to - from) * t);
+                p.invalidateSelf();
+            }
+        });
+    }
+
+    private static final int USUAL = 0xB8, FADED = 0xE0;
+
     private static final class Picture extends Drawable {
         private final Bitmap picture;
+        /** How much black lies over it, and the least that keeps white words readable on it. */
+        private int shade = USUAL;
+        private final int least;
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
-        Picture(Bitmap b) { picture = b; }
+        Picture(Bitmap b) {
+            picture = b;
+            // The brightest tenth of the picture counts.
+            Bitmap small = Bitmap.createScaledBitmap(b, 16, 16, true);
+            float[] all = new float[256];
+            for (int i = 0; i < 256; i++) {
+                int c = small.getPixel(i % 16, i / 16);
+                all[i] = (0.3f * Color.red(c) + 0.59f * Color.green(c) + 0.11f * Color.blue(c)) / 255;
+            }
+            java.util.Arrays.sort(all);
+            float bright = Math.max(0.01f, all[230]);
+            least = Math.round(255 * Math.max(0.15f, Math.min(0.72f, 1 - 0.34f / bright)));
+        }
 
         @Override
         public void draw(Canvas c) {
@@ -127,7 +162,7 @@ final class Theme {
             m.postTranslate((w - picture.getWidth() * k) / 2, (h - picture.getHeight() * k) / 2);
             c.drawBitmap(picture, m, paint);
             // Dark enough for the words, even on a white picture.
-            c.drawColor(0xB8000000);
+            c.drawColor(shade << 24);
         }
 
         @Override

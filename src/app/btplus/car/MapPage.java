@@ -3,8 +3,6 @@ package app.btplus.car;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.content.Intent;
-import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.KeyEvent;
@@ -17,30 +15,35 @@ import android.widget.Toast;
 
 import java.util.List;
 
-/** Where to: a search, home, work and the last places, beside the map app and where the location comes from. */
+/** Where to: a search, home, work and the last places. The map app and the location are chosen in Setup. */
 final class MapPage {
     private final Look look;
     private final Context context;
     private final LinearLayout root, list;
     private final EditText field;
-    private final TextView home, work, app, change, source, note, allow, turns, readTurns;
+    private final TextView open, notice;
+    private final Card home, work;
     private String shown;
 
     MapPage(Look look) {
         this.look = look;
         context = look.context;
-        root = look.row();
-        LinearLayout left = look.column();
+        root = look.column();
 
         LinearLayout top = look.row();
+        top.setBackground(look.card(Look.PILL));
+        top.setPaddingRelative(look.px(26), 0, look.px(8), 0);
+        android.widget.ImageView lens = new android.widget.ImageView(context);
+        lens.setImageDrawable(SignIcon.alone(Signs.SEARCH, Look.SOFT, look.px(28)));
+        top.addView(lens, look.at(look.px(28), look.px(28), 0, 0, 0));
         field = new EditText(context);
         field.setHint(Words.of("Where to?"));
         field.setTextColor(Look.TEXT);
         field.setHintTextColor(Look.SOFT);
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, look.px(26));
         field.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-        field.setBackground(look.round(Look.PANEL, 14));
-        field.setPadding(look.px(20), 0, look.px(20), 0);
+        field.setBackground(null);
+        field.setPadding(look.px(16), 0, look.px(16), 0);
         field.setMaxLines(1);
         field.setInputType(InputType.TYPE_CLASS_TEXT);
         field.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -51,100 +54,96 @@ final class MapPage {
                 return true;
             }
         });
-        top.addView(field, new LinearLayout.LayoutParams(0, look.px(72), 1));
+        top.addView(field, new LinearLayout.LayoutParams(0, look.px(76), 1));
         TextView go = look.button(Words.of("Go"), true);
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { typed(); }
         });
-        top.addView(go, look.at(Look.WRAP, look.px(72), 0, 10, 0));
-        left.addView(top, look.wide(0));
+        go.setPadding(look.px(36), 0, look.px(36), 0);
+        top.addView(go, look.at(Look.WRAP, look.px(60), 0, 10, 0));
+        root.addView(top, look.wide(0));
 
         LinearLayout two = look.row();
-        home = saved(Places.HOME);
-        work = saved(Places.WORK);
-        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, look.px(80), 1);
-        second.setMarginStart(look.px(10));
-        two.addView(home, new LinearLayout.LayoutParams(0, look.px(80), 1));
-        two.addView(work, second);
-        left.addView(two, look.wide(10));
+        home = new Card(Places.HOME, "Home", Signs.HOME);
+        work = new Card(Places.WORK, "Work", Signs.WORK);
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, look.px(108), 1);
+        second.setMarginStart(look.px(16));
+        two.addView(home.view, new LinearLayout.LayoutParams(0, look.px(108), 1));
+        two.addView(work.view, second);
+        root.addView(two, look.wide(16));
 
-        list = look.column();
-        left.addView(look.scroll(list), look.fillBelow(12));
-        root.addView(left, new LinearLayout.LayoutParams(0, Look.FILL, 1));
-
-        LinearLayout side = look.column();
-        int pad = look.px(20);
-        side.setPadding(pad, pad, pad, pad);
-        side.setBackground(look.card(18));
-        side.addView(look.text(Words.of("Map app"), 20, Look.SOFT, false), look.wide(0));
-        app = look.button("", true);
-        Look.oneLine(app);
-        app.setOnClickListener(new View.OnClickListener() {
+        LinearLayout line = look.row();
+        line.addView(look.text(Words.of("Recent"), 20, Look.SOFT, true), look.at(Look.WRAP, Look.WRAP, 0, 8, 20));
+        notice = look.text(Words.of("Location is off in this unit's settings."), 20, look.accent, false);
+        Look.oneLine(notice);
+        line.addView(notice, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        open = look.text("", 20, look.accent, true);
+        open.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        open.setPadding(look.px(16), 0, look.px(16), 0);
+        open.setBackground(look.round(0, Look.PILL));
+        open.setContentDescription(Words.of("Open the map"));
+        open.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (Places.byPhone(context)) say("Type a place, or tap Home or Work.");
                 else if (!Places.open(context)) say(Places.problem(context));
             }
         });
-        side.addView(app, look.at(Look.FILL, look.px(72), 6, 0, 0));
-        change = look.button(Words.of("Choose another"), false);
-        change.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { choose(); }
-        });
-        side.addView(change, look.at(Look.FILL, look.px(60), 8, 0, 0));
-        turns = look.text("", 18, Look.SOFT, false);
-        side.addView(turns, look.wide(12));
-        readTurns = look.button(Words.of("Allow reading the turns"), false);
-        readTurns.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                try {
-                    context.startActivity(Guide.settings());
-                } catch (RuntimeException noPage) {
-                    say("This unit doesn't have that setting.");
-                }
-            }
-        });
-        side.addView(readTurns, look.at(Look.FILL, look.px(60), 8, 0, 0));
-        side.addView(look.text(Words.of("Location"), 20, Look.SOFT, false), look.wide(18));
-        source = look.text("", 24, Look.TEXT, true);
-        side.addView(source, look.wide(2));
-        note = look.text("", 18, Look.SOFT, false);
-        side.addView(note, look.wide(4));
-        allow = look.button("", false);
-        side.addView(allow, look.at(Look.FILL, look.px(60), 10, 0, 0));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(look.px(340), Look.FILL);
-        p.setMarginStart(look.px(20));
-        root.addView(look.scroll(side), p);
+        line.addView(open, look.at(Look.WRAP, look.px(56), 0, 0, 0));
+        root.addView(line, look.wide(4));
+        list = look.column();
+        root.addView(look.scroll(list), look.fillBelow(0));
     }
 
     View view() { return root; }
 
-    private TextView saved(final String which) {
-        TextView t = look.text("", 22, Look.TEXT, true);
-        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        t.setMaxLines(2);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(look.px(20), 0, look.px(14), 0);
-        t.setBackground(look.round(Look.RAISED, 14));
-        t.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Places.Place p = Places.saved(context, which);
-                if (p == null) edit(which);
-                else go(p);
-            }
-        });
-        t.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View v) {
-                edit(which);
-                return true;
-            }
-        });
-        return t;
+    /** Home or work. It never shows the address, because others can see the screen. */
+    private final class Card {
+        final LinearLayout view = look.row();
+        private final String which, name;
+        private final TextView under = look.text("", 20, Look.SOFT, false);
+
+        Card(final String which, String name, int sign) {
+            this.which = which;
+            this.name = Words.of(name);
+            view.setPadding(look.px(24), 0, look.px(24), 0);
+            view.setBackground(look.card(28));
+            android.widget.ImageView icon = new android.widget.ImageView(context);
+            android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            circle.setColor(look.accent);
+            icon.setBackground(circle);
+            icon.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            icon.setImageDrawable(SignIcon.alone(sign, Look.ON_ACCENT, look.px(32)));
+            view.addView(icon, look.at(look.px(62), look.px(62), 0, 0, 20));
+            LinearLayout words = look.column();
+            words.addView(look.text(this.name, 26, Look.TEXT, true), look.wide(0));
+            Look.oneLine(under);
+            words.addView(under, look.wide(0));
+            view.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+            view.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Places.Place p = Places.saved(context, which);
+                    if (p == null) edit(which);
+                    else go(p);
+                }
+            });
+            view.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    edit(which);
+                    return true;
+                }
+            });
+            Press.on(view);
+        }
+
+        void update() {
+            under.setText(Words.of(Places.saved(context, which) == null ? "Tap to set" : "Tap to go, hold to change"));
+            view.setContentDescription(name + ", " + under.getText());
+        }
     }
 
     private void typed() {
@@ -180,35 +179,13 @@ final class MapPage {
                 }).show();
     }
 
-    private void choose() {
-        final List<Places.MapApp> all = Places.mapApps(context);
-        CharSequence[] names = new CharSequence[all.size()];
-        for (int i = 0; i < names.length; i++) names[i] = all.get(i).name;
-        new AlertDialog.Builder(context).setTitle(Words.of("Map app")).setItems(names, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface d, int i) {
-                Places.choose(context, all.get(i));
-                update();
-            }
-        }).show();
-    }
-
     void update() {
-        write(home, Places.HOME, "Home");
-        write(work, Places.WORK, "Work");
+        home.update();
+        work.update();
         Places.MapApp a = Places.mapApp(context);
-        app.setText(a == null ? Words.of("No map app") : a.name);
-        app.setContentDescription(Words.of("Open the map"));
-        change.setVisibility(Places.mapApps(context).size() > 1 ? View.VISIBLE : View.GONE);
+        open.setText(a == null ? Words.of("No map app") : a.name);
         showPlaces();
         tick();
-    }
-
-    private void write(TextView t, String which, String name) {
-        Places.Place p = Places.saved(context, which);
-        t.setText(Words.of(name) + "\n" + (p == null ? Words.of("Tap to set") : p.name));
-        t.setTextColor(p == null ? Look.SOFT : Look.TEXT);
-        look.sign(t, which.equals(Places.HOME) ? Signs.HOME : Signs.WORK, 32);
     }
 
     private void showPlaces() {
@@ -223,12 +200,14 @@ final class MapPage {
         }
         for (final Places.Place p : all) {
             LinearLayout row = look.row();
+            row.setBackground(look.card(24));
             TextView name = look.text(p.name, 23, Look.TEXT, false);
             Look.oneLine(name);
             name.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            name.setPadding(look.px(18), 0, look.px(18), 0);
-            name.setBackground(look.round(Look.PANEL, 14));
-            look.sign(name, Signs.PIN, 28);
+            name.setPadding(look.px(22), 0, look.px(18), 0);
+            name.setBackground(look.round(0, 24));
+            name.setCompoundDrawablesRelativeWithIntrinsicBounds(SignIcon.alone(Signs.PIN, look.accent, look.px(28)), null, null, null);
+            name.setCompoundDrawablePadding(look.px(18));
             name.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { go(p); }
@@ -242,39 +221,11 @@ final class MapPage {
                     update();
                 }
             });
-            row.addView(gone, look.at(look.px(66), look.px(66), 0, 4, 0));
+            row.addView(gone, look.at(look.px(66), look.px(66), 0, 4, 8));
             list.addView(row, look.wide(6));
         }
     }
 
     /** Called every second. */
-    void tick() {
-        boolean google = false, iphone = Places.byPhone(context), reads = Guide.allowed(context);
-        Places.MapApp chosen = Places.mapApp(context);
-        if (chosen != null) google = chosen.id.equals(Guide.MAPS);
-        Look.put(turns, iphone ? Words.of("Your iPhone finds the way, and only the next turn shows here. Grim has to be open when it starts.")
-                : !google ? null : Words.of(reads ? "The next turn shows on the driving screen, while Google Maps guides in the background."
-                : "Bluetooth+ can show the next turn by itself, so this unit doesn't have to draw the map. It only reads Google Maps' notifications."));
-        readTurns.setVisibility(google && !reads ? View.VISIBLE : View.GONE);
-        boolean phone = PhoneGps.on(), allowed = PhoneGps.allowed(context), location = PhoneGps.locationOn(context);
-        source.setText(phone ? Words.of("From your iPhone") + "  \u00B1" + PhoneGps.accuracyMeters() + " m" : Words.of("This unit's own GPS"));
-        source.setTextColor(phone ? look.accent : Look.TEXT);
-        Look.put(note, !location ? Words.of("Location is off in this unit's settings.")
-                : phone ? null
-                : !allowed ? Words.of("To use your iPhone's instead, open Developer options, tap \"Select mock location app\" and pick Bluetooth+.")
-                : Words.of("To use your iPhone's, turn on \"Be the car's GPS\" in Grim's Car screen."));
-        allow.setVisibility(!location || !phone && !allowed ? View.VISIBLE : View.GONE);
-        allow.setText(Words.of(location ? "Developer options" : "Turn on location"));
-        final String page = location ? Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS : Settings.ACTION_LOCATION_SOURCE_SETTINGS;
-        allow.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                try {
-                    context.startActivity(new Intent(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (RuntimeException noPage) {
-                    say("Open it in the unit's settings.");
-                }
-            }
-        });
-    }
+    void tick() { notice.setVisibility(PhoneGps.locationOn(context) ? View.INVISIBLE : View.VISIBLE); }
 }

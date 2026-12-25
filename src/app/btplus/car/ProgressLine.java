@@ -70,7 +70,9 @@ final class ProgressLine extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        float y = getHeight() / 2f, from = edge(), to = getWidth() - edge(), at = from + (to - from) * part;
+        // The line begins right under the words above it. Only the knob needs room at the ends.
+        float y = getHeight() / 2f, from = thick / 2f, to = getWidth() - from, end = seeker == null ? from : edge(),
+                at = end + (getWidth() - 2 * end) * part;
         paint.setStrokeWidth(thick);
         paint.setColor(track);
         c.drawLine(from, y, to, y, paint);

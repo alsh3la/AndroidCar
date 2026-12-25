@@ -22,7 +22,7 @@ final class DrivePage {
 
     private final Context context;
     private final LinearLayout root;
-    private final TextView time, date, title, artist, speed, unit;
+    private final TextView time, date, again, title, artist, speed, unit;
     private final View speedBox;
     private final IconButton play;
     private final ProgressLine progress;
@@ -117,6 +117,8 @@ final class DrivePage {
 
         LinearLayout words = look.column();
         words.setGravity(Gravity.CENTER_VERTICAL);
+        again = look.text(Words.of("Continue where you stopped"), 22, look.accent, true);
+        words.addView(again, look.wide(0));
         title = look.text("", 40, Look.TEXT, true);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -144,7 +146,10 @@ final class DrivePage {
         });
         play.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { NowPlaying.toggle(context); }
+            public void onClick(View v) {
+                if (NowPlaying.lastFile(context) != null) SongPlayer.get(context).toggle();
+                else NowPlaying.toggle(context);
+            }
         });
         next.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -193,15 +198,23 @@ final class DrivePage {
     }
 
     void update() {
-        String song = NowPlaying.title(context);
+        String song = NowPlaying.title(context), by = NowPlaying.artist(context);
+        SongLibrary.Song file = NowPlaying.file(context);
+        boolean waits = song == null;
+        if (waits) {
+            // Nothing plays, so the last song is offered.
+            String[] phone = NowPlaying.lastOfPhone(context);
+            file = NowPlaying.lastFile(context);
+            song = file != null ? file.title : phone != null ? phone[0] : null;
+            by = file != null ? file.artist : phone != null ? phone[1] : null;
+        }
+        again.setVisibility(waits && song != null ? View.VISIBLE : View.GONE);
         title.setText(song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
-        Look.put(artist, song == null ? null : NowPlaying.artist(context));
+        Look.put(artist, song == null ? null : by);
         boolean on = NowPlaying.playing(context);
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);
-        SongLibrary.Song file = NowPlaying.file(context);
-        cover.show(song, NowPlaying.artist(context), file);
-        lyrics.follow(file != null || song == null ? file : SongLibrary.get(context).match(song, NowPlaying.artist(context)),
-                file != null ? null : song, NowPlaying.artist(context));
+        cover.show(song, by, file);
+        lyrics.follow(file != null || song == null ? file : SongLibrary.get(context).match(song, by), file != null ? null : song, by);
         tick();
     }
 

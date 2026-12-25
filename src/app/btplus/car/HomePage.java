@@ -16,9 +16,9 @@ import java.util.List;
 final class HomePage {
     private static final int ART = 206, PEOPLE = 4;
     /** The parts of the page whose panels can be hidden, as they are saved. */
-    static final String[] PARTS = {"clearApps", "clearPeople", "clearMusic"},
-            PART_NAMES = {"App icons", "Contacts", "Music player"};
-    private static final int APPS = 0, CONTACTS = 1, MUSIC = 2;
+    static final String[] PARTS = {"clearPeople", "clearMusic"},
+            PART_NAMES = {"Contacts", "Music player"};
+    private static final int CONTACTS = 0, MUSIC = 1;
 
     private final Look look;
     private final Context context;
@@ -32,13 +32,14 @@ final class HomePage {
     private final IconButton play;
     private final ProgressLine progress;
     private final CoverSlot cover;
-    private final View.OnClickListener allApps, calls;
+    private final View.OnClickListener allApps, calls, drive;
     private String peopleShown, appsShown;
 
     HomePage(final Look look, View background, View.OnClickListener drive, View.OnClickListener allApps, View.OnClickListener calls) {
         this.look = look;
         this.allApps = allApps;
         this.calls = calls;
+        this.drive = drive;
         context = look.context;
         root = look.column();
 
@@ -72,8 +73,7 @@ final class HomePage {
         song.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 20));
         LinearLayout side = look.column();
         side.setGravity(Gravity.CENTER_VERTICAL);
-        title = look.text("", 28, Look.TEXT, true);
-        Look.oneLine(title);
+        title = look.sliding(28, Look.TEXT);
         side.addView(title, look.wide(0));
         artist = look.text("", 21, Look.SOFT, false);
         Look.oneLine(artist);
@@ -82,13 +82,14 @@ final class HomePage {
         side.addView(progress, look.at(Look.FILL, look.px(28), 4, 0, 0));
         LinearLayout keys = look.row();
         keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        keys.setGravity(Gravity.CENTER);
         IconButton previous = new IconButton(context), next = new IconButton(context);
         play = new IconButton(context);
         previous.set(IconButton.PREVIOUS, Words.of("Previous song"), 0x24FFFFFF, Look.TEXT);
         next.set(IconButton.NEXT, Words.of("Next song"), 0x24FFFFFF, Look.TEXT);
-        keys.addView(previous, look.at(look.px(78), look.px(78), 0, 0, 14));
-        keys.addView(play, look.at(look.px(92), look.px(92), 0, 0, 14));
-        keys.addView(next, look.at(look.px(78), look.px(78), 0, 0, 0));
+        keys.addView(previous, look.at(look.px(72), look.px(72), 0, 0, 16));
+        keys.addView(play, look.at(look.px(88), look.px(88), 0, 0, 16));
+        keys.addView(next, look.at(look.px(72), look.px(72), 0, 0, 0));
         side.addView(keys, look.wide(4));
         song.addView(side, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         previous.setOnClickListener(new View.OnClickListener() {
@@ -104,7 +105,7 @@ final class HomePage {
             public void onClick(View v) { NowPlaying.next(context); }
         });
         Swipe.on(art, previous, next);
-        panel(song, MUSIC, 18);
+        panel(song, MUSIC, 26);
         top.addView(song, look.at(look.px(560), Look.WRAP, 0, 20, 0));
         root.addView(top, look.wide(0));
 
@@ -151,6 +152,7 @@ final class HomePage {
             Look.oneLine(date);
             when.addView(date, look.wide(8));
         }
+        if (Theme.pictured()) shade(when);
     }
 
     private void showWeather() {
@@ -182,6 +184,13 @@ final class HomePage {
         boolean clear = clear(context, part);
         v.setBackground(clear ? look.round(0, radius) : look.card(radius));
         if (clear) shade(v);
+    }
+
+    /** Apps stand on the page itself. */
+    private void light(View tile) {
+        tile.setBackground(look.round(0, 26));
+        if (Theme.pictured()) shade(tile);
+        Press.on(tile);
     }
 
     private void shade(View v) {
@@ -220,6 +229,7 @@ final class HomePage {
         if (now.toString().equals(peopleShown)) return;
         peopleShown = now.toString();
         people.removeAllViews();
+        people.addView(driveButton(), Math.min(PEOPLE, all.size()) > 2 ? look.at(look.px(150), Look.FILL, 0, 0, 0) : slot(0));
         for (int i = 0; i < Math.min(PEOPLE, all.size()); i++) {
             final BtLink.Person p = all.get(i);
             LinearLayout b = look.row();
@@ -240,14 +250,33 @@ final class HomePage {
                     else Toast.makeText(context, Words.of("Connect a phone first."), Toast.LENGTH_SHORT).show();
                 }
             });
-            people.addView(b, slot(i));
+            people.addView(Press.on(b), slot(i + 1));
         }
         if (all.isEmpty()) {
             TextView b = chip(Words.of("Star people in Contacts to call them from here"));
             b.setTextColor(Look.SOFT);
             b.setOnClickListener(calls);
-            people.addView(b, slot(0));
+            LinearLayout.LayoutParams wide = slot(1);
+            wide.weight = 2;
+            people.addView(b, wide);
         }
+    }
+
+    /** Only an edge in the accent color, so that play stays the strongest button on the page. */
+    private View driveButton() {
+        LinearLayout b = look.row();
+        b.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable edge = new android.graphics.drawable.GradientDrawable();
+        edge.setCornerRadius(look.px(32));
+        edge.setStroke(Math.max(1, look.px(2)), look.accent);
+        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setCornerRadius(look.px(32));
+        mask.setColor(0xFFFFFFFF);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3CFFFFFF), edge, mask));
+        b.addView(look.sign(look.text(Words.of("Drive"), 22, look.accent, true), Signs.WHEEL, 28));
+        b.setContentDescription(Words.of("Drive"));
+        b.setOnClickListener(drive);
+        return Press.on(b);
     }
 
     private TextView chip(String words) {
@@ -277,10 +306,10 @@ final class HomePage {
         apps.removeAllViews();
         int i = 0;
         for (final Apps.App a : chosen) {
-            LinearLayout t = AppsPage.tile(look, 58);
+            LinearLayout t = AppsPage.tile(look, 68);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
             ((TextView) t.getChildAt(1)).setText(a.name);
-            panel(t, APPS, 18);
+            light(t);
             t.setContentDescription(a.name);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -288,10 +317,10 @@ final class HomePage {
             });
             apps.addView(t, slot(i++));
         }
-        LinearLayout t = AppsPage.tile(look, 58);
-        ((ImageView) t.getChildAt(0)).setImageDrawable(new SignIcon(Signs.GRID, look.accent));
+        LinearLayout t = AppsPage.tile(look, 68);
+        ((ImageView) t.getChildAt(0)).setImageDrawable(SignIcon.quiet(Signs.GRID));
         ((TextView) t.getChildAt(1)).setText(Words.of("All apps"));
-        panel(t, APPS, 18);
+        light(t);
         t.setContentDescription(Words.of("All apps"));
         t.setOnClickListener(allApps);
         apps.addView(t, slot(i));

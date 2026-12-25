@@ -16,7 +16,9 @@ final class IconButton extends View {
     private int icon, circle, sign;
     private float part, scale = 1;
     private boolean pressed;
-    private Motion motion;
+    private Motion motion, turn;
+    /** Where the sign is between play, 0, and pause, 1. */
+    private float paused;
 
     IconButton(Context c) {
         super(c);
@@ -33,11 +35,30 @@ final class IconButton extends View {
         boolean same = this.icon == icon && this.circle == circle && this.sign == sign && description.contentEquals(
                 getContentDescription() == null ? "" : getContentDescription());
         if (same) return;
+        turn(icon);
         this.icon = icon;
         this.circle = circle;
         this.sign = sign;
         setContentDescription(description);
         invalidate();
+    }
+
+    /** Play and pause turn into each other. */
+    private void turn(int to) {
+        if (to == icon) return;
+        if (turn != null) turn.cancel();
+        final float from = paused, end = to == PAUSE ? 1 : 0;
+        if (icon != PLAY && icon != PAUSE || to != PLAY && to != PAUSE || getWidth() == 0) {
+            paused = end;
+            return;
+        }
+        turn = Motion.run(this, 180, new Motion.Step() {
+            @Override
+            public void at(float t) {
+                paused = from + (end - from) * t;
+                invalidate();
+            }
+        });
     }
 
     /** How much of the button its sign fills. */
@@ -84,6 +105,14 @@ final class IconButton extends View {
         }
         // Play and pause are the main button, so their signs are a little larger.
         float fill = part > 0 ? part : icon == PLAY || icon == PAUSE ? 0.62f : 0.52f;
-        Signs.draw(c, icon, cx, cy, s * fill, sign, paint);
+        if (paused > 0 && paused < 1 && (icon == PLAY || icon == PAUSE)) Signs.playPause(c, paused, cx, cy, s * fill, sign, paint);
+        else {
+            // Back points the other way in Arabic.
+            boolean turned = icon == Signs.BACK && getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            c.save();
+            if (turned) c.scale(-1, 1, cx, cy);
+            Signs.draw(c, icon, cx, cy, s * fill, sign, paint);
+            c.restore();
+        }
     }
 }

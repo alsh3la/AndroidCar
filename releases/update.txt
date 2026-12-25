@@ -1,4 +1,4 @@
-27
-0.27
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.27.apk
-Works with Grim's new Fix My Songs and Playlists: see which songs miss a name, cover or lyrics, and edit the playlists on the USB from the iPhone.
+28
+0.28
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.28.apk
+A cleaner look: five pages with icons, Setup as a round button, a Drive button on Home, more room on Songs and Map, a clearer wallpaper and gentle motion.

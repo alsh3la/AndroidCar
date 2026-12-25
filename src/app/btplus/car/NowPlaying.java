@@ -46,6 +46,36 @@ final class NowPlaying {
     static long positionMs(Context c) { return isFile(c) ? SongPlayer.get(c).positionMs() : BtLink.get().positionMs(); }
     static long lengthMs(Context c) { return isFile(c) ? SongPlayer.get(c).lengthMs() : BtLink.get().lengthMs(); }
 
+    // ---- The last song, for when nothing plays ------------------------------------------------
+
+    private static String noted;
+
+    private static android.content.SharedPreferences last(Context c) { return c.getSharedPreferences("last", Context.MODE_PRIVATE); }
+
+    /** Keeps the name of the phone's song, because the phone only tells it while it plays. */
+    static void remember(Context c) {
+        boolean file = isFile(c);
+        String title = title(c), artist = artist(c), now = file + "\n" + title + "\n" + artist;
+        if (title == null || BtLink.get().demo() || now.equals(noted)) return;
+        noted = now;
+        android.content.SharedPreferences.Editor e = last(c).edit();
+        if (file) e.clear();
+        else e.putString("title", title).putString("artist", artist);
+        e.apply();
+    }
+
+    /** The title and artist of the phone's last song, when it is the one to go on with. */
+    static String[] lastOfPhone(Context c) {
+        String title = last(c).getString("title", null);
+        return title == null || BtLink.get().demo() || !BtLink.get().connected() || title(c) != null ? null
+                : new String[]{title, last(c).getString("artist", null)};
+    }
+
+    /** The file to go on with, or null. */
+    static SongLibrary.Song lastFile(Context c) {
+        return title(c) != null || lastOfPhone(c) != null ? null : SongPlayer.get(c).song();
+    }
+
     static void toggle(Context c) {
         if (isFile(c)) SongPlayer.get(c).toggle();
         else BtLink.get().playPause();

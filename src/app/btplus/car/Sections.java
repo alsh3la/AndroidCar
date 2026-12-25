@@ -22,6 +22,8 @@ final class Sections {
     private final ScrollView scroll;
     private final List<View> heads = new ArrayList<View>();
     private int shown = -1;
+    /** The part whose name was tapped. It stays marked until a finger moves the page, even when it is too short to reach the top. */
+    private int asked = -1;
 
     Sections(final Look look, boolean keep) {
         this.look = look;
@@ -36,6 +38,12 @@ final class Sections {
                 super.onScrollChanged(l, t, oldL, oldT);
                 keptAt = t;
                 mark();
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                asked = -1;
+                return super.dispatchTouchEvent(e);
             }
 
             @Override
@@ -60,6 +68,7 @@ final class Sections {
     LinearLayout add(String name, int sign) {
         final TextView head = look.text(Words.of(name), 20, Look.SOFT, true);
         page.addView(head, look.at(Look.FILL, Look.WRAP, heads.isEmpty() ? 0 : 26, 8, 0));
+        final int part = heads.size();
         heads.add(head);
         LinearLayout card = look.column();
         card.setPadding(look.px(22), look.px(12), look.px(18), look.px(14));
@@ -71,6 +80,8 @@ final class Sections {
         names.add(name, sign, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                asked = part;
+                mark();
                 if (Motion.on(look.context)) scroll.smoothScrollTo(0, head.getTop());
                 else scroll.scrollTo(0, head.getTop());
             }
@@ -78,11 +89,12 @@ final class Sections {
         return card;
     }
 
-    /** Marks the part that is at the top, or the last one at the end of the page. */
+    /** Marks the part that is being read: the last one that begins in the upper part of the screen. */
     private void mark() {
-        int at = 0, y = scroll.getScrollY() + look.px(60);
+        int at = 0, y = scroll.getScrollY() + Math.round(scroll.getHeight() * 0.4f);
         for (int i = 0; i < heads.size(); i++) if (heads.get(i).getTop() <= y) at = i;
         if (scroll.getScrollY() > 0 && scroll.getScrollY() + scroll.getHeight() >= page.getHeight()) at = heads.size() - 1;
+        if (asked >= 0) at = asked;
         if (at == shown) return;
         shown = at;
         names.mark(at);

@@ -108,7 +108,7 @@ final class VideosPage {
             if (frame == null) {
                 LinearLayout r = look.row();
                 r.setPadding(look.px(20), look.px(10), look.px(10), look.px(10));
-                r.setBackground(look.round(Look.PANEL, 14));
+                r.setBackground(look.round(Look.PANEL, 20));
                 ImageView sign = new ImageView(look.context);
                 sign.setImageDrawable(new SignIcon(Signs.VIDEO, look.accent));
                 r.addView(sign, look.at(look.px(52), look.px(52), 0, 0, 18));
