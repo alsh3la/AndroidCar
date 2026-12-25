@@ -1,4 +1,4 @@
-20
-0.20
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.20.apk
-Hide the panels behind icons, contacts or the music player on Home. The play button is no longer cut off.
+21
+0.21
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.21.apk
+After a call, the original app's call bar gets a second chance to disappear.
