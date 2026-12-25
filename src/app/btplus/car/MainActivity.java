@@ -26,7 +26,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -37,8 +37,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private SongsPage songs;
     private SongLibrary library;
     private SongPlayer player;
-    /** The Bluetooth song whose cover was asked for, with what that search could use. */
-    private String coverFor;
+    private CoverSlot cover;
+    private DrivePage drive;
+    private LinearLayout root, bar;
+    private View dim;
     private int page = MUSIC;
     /** The page to go back to when a call that opened the Calls page ends. */
     private int pageBeforeCall = -1;
@@ -73,6 +75,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             showPosition();
             if (page == CALLS) calls.tick();
             if (page == SONGS) songs.tick();
+            if (page == DRIVE) drive.tick();
+            showNight();
             clock.postDelayed(this, 1000);
         }
     };
@@ -81,10 +85,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UsbLog.begin(this);
+        Words.load(this);
         bt = BtLink.get();
         prefs = getSharedPreferences("look", MODE_PRIVATE);
         library = SongLibrary.get(this);
         player = SongPlayer.get(this);
+        Widget.follow(this);
         if (state != null) page = state.getInt("page", MUSIC);
         build();
     }
@@ -106,7 +112,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         player.add(this);
         library.load();
         bt.start();
-        wantsSound = page == MUSIC;
+        wantsSound = page == MUSIC || page == DRIVE;
         if (!checkedThisRun && !bt.demo()) {
             checkedThisRun = true;
             checkUpdate(false);
@@ -138,12 +144,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     @Override
     public void onSongsChanged() {
-        if (page == SONGS || page == MUSIC) update();
+        bt.setDemoFiles(library.songs());
+        if (page == SONGS || page == MUSIC || page == DRIVE) update();
     }
 
     @Override
     public void onPlayerChanged() {
-        if (page == SONGS) update();
+        if (page == SONGS || page == DRIVE) update();
     }
 
     // ---- Frame ---------------------------------------------------------------------------
@@ -151,18 +158,19 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private void build() {
         look = new Look(this);
 
-        LinearLayout root = look.column();
+        root = look.column();
+        root.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         root.setBackgroundColor(Look.BACKGROUND);
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
-        LinearLayout bar = look.row();
-        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup"};
+        bar = look.row();
+        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup", "Drive"};
         tabs = new TextView[names.length];
         for (int i = 0; i < names.length; i++) {
             final int target = i;
-            tabs[i] = look.text(names[i], 24, Look.SOFT, true);
-            tabs[i].setGravity(Gravity.CENTER);
-            tabs[i].setPadding(look.px(24), 0, look.px(24), 0);
+            tabs[i] = look.text(Words.of(names[i]), 24, Look.SOFT, true);
+            Look.center(tabs[i]);
+            tabs[i].setPadding(look.px(22), 0, look.px(22), 0);
             tabs[i].setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { open(target); }
@@ -171,7 +179,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }
         phoneStatus = look.text("", 20, Look.SOFT, false);
         Look.oneLine(phoneStatus);
-        phoneStatus.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        Look.end(phoneStatus);
         bar.addView(phoneStatus, new LinearLayout.LayoutParams(0, look.px(64), 1));
         root.addView(bar, new LinearLayout.LayoutParams(FILL, WRAP));
 
@@ -179,14 +187,41 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(FILL, 0, 1);
         p.topMargin = look.px(16);
         root.addView(content, p);
-        setContentView(root);
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(root, new FrameLayout.LayoutParams(FILL, FILL));
+        // Takes no touches, so everything under it still works.
+        dim = new View(this);
+        dim.setBackgroundColor(0x80000000);
+        screen.addView(dim, new FrameLayout.LayoutParams(FILL, FILL));
+        setContentView(screen);
+        showNight();
         showPage();
     }
 
     private void open(int target) {
         pageBeforeCall = -1;
-        wantsSound = target == MUSIC;
+        wantsSound = target == MUSIC || target == DRIVE;
+        if (target == DRIVE) pageBeforeDrive = page;
         go(target);
+    }
+
+    private int pageBeforeDrive = MUSIC;
+
+    private final View.OnClickListener openDrive = new View.OnClickListener() {
+        @Override
+        public void onClick(View v) { open(DRIVE); }
+    };
+
+    @Override
+    public void onBackPressed() {
+        if (page == DRIVE) go(pageBeforeDrive);
+        else super.onBackPressed();
+    }
+
+    /** Dims the app at night: 0 is never, 1 is from 6 PM to 6 AM, 2 is always. */
+    private void showNight() {
+        int mode = prefs.getInt("night", 0), hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        dim.setVisibility(mode == 2 || mode == 1 && (hour >= 18 || hour < 6) ? View.VISIBLE : View.GONE);
     }
 
     private void go(int target) {
@@ -201,16 +236,26 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         for (int i = 0; i < tabs.length; i++) {
             boolean on = i == page;
             tabs[i].setTextColor(on ? Look.ON_ACCENT : Look.SOFT);
-            tabs[i].setBackground(look.round(on ? look.accent : Look.BACKGROUND, 32));
+            tabs[i].setBackground(look.round(on ? look.accent : 0, 32));
             tabs[i].setSelected(on);
         }
         content.removeAllViews();
         phonesShown = null;
-        coverFor = null;
+        root.setBackgroundColor(Look.BACKGROUND);
+        bar.setVisibility(page == DRIVE ? View.GONE : View.VISIBLE);
+        getWindow().getDecorView().setSystemUiVisibility(page != DRIVE ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        ((LinearLayout.LayoutParams) content.getLayoutParams()).topMargin = look.px(page == DRIVE ? 2 : 16);
+        if (page == DRIVE) {
+            drive = new DrivePage(look, root, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { go(pageBeforeDrive); }
+            });
+        }
         calls = new CallsPage(look, bt);
-        songs = new SongsPage(look);
+        songs = new SongsPage(look, root, openDrive);
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
-                : page == CALLS ? calls.view() : setupPage();
+                : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -231,14 +276,15 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             if (!player.playing()) bt.useBluetoothSound();
         }
         String name = bt.phoneName();
-        phoneStatus.setText(bt.connected() ? (name == null ? "Phone connected" : name)
-                : bt.connecting() != null ? "Connecting…" : bt.open() ? "No phone" : "");
-        if (bt.demo()) phoneStatus.setText("Demo: " + phoneStatus.getText());
+        phoneStatus.setText(bt.connected() ? (name == null ? Words.of("Phone connected") : name)
+                : bt.connecting() != null ? Words.of("Connecting…") : bt.open() ? Words.of("No phone") : "");
+        if (bt.demo()) phoneStatus.setText(Words.of("Demo: ") + phoneStatus.getText());
         phoneStatus.setTextColor(bt.connected() ? Look.TEXT : Look.SOFT);
         if (page == MUSIC) updateMusic();
         else if (page == SONGS) songs.update();
         else if (page == PHONES) updatePhones();
         else if (page == CALLS) calls.update();
+        else if (page == DRIVE) drive.update();
         else updateSetup();
     }
 
@@ -249,6 +295,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private View musicPage() {
         LinearLayout page = look.row();
         art = new ArtView(this);
+        art.tint(root);
+        art.setOnClickListener(openDrive);
+        art.setContentDescription(Words.of("Driving screen"));
+        cover = new CoverSlot(this, art, look.px(ART), look.accent);
         page.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 40));
 
         LinearLayout side = look.column();
@@ -265,24 +315,26 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         side.addView(album, look.wide(4));
 
         LinearLayout t = look.column();
-        progress = new ProgressLine(this, Look.RAISED, look.accent);
-        t.addView(progress, new LinearLayout.LayoutParams(FILL, look.px(8)));
+        t.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        progress = new ProgressLine(this, 0x40FFFFFF, look.accent, look.px(8));
+        t.addView(progress, new LinearLayout.LayoutParams(FILL, look.px(28)));
         LinearLayout numbers = look.row();
         elapsed = look.text("", 18, Look.SOFT, false);
         total = look.text("", 18, Look.SOFT, false);
-        total.setGravity(Gravity.END);
+        Look.end(total);
         numbers.addView(elapsed, new LinearLayout.LayoutParams(0, WRAP, 1));
         numbers.addView(total, new LinearLayout.LayoutParams(0, WRAP, 1));
-        t.addView(numbers, look.wide(8));
+        t.addView(numbers, look.wide(0));
         times = t;
-        side.addView(t, look.wide(24));
+        side.addView(t, look.wide(14));
 
         LinearLayout keys = look.row();
+        keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         previous = new IconButton(this);
-        previous.set(IconButton.PREVIOUS, "Previous song", Look.RAISED, Look.TEXT);
+        previous.set(IconButton.PREVIOUS, Words.of("Previous song"), Look.RAISED, Look.TEXT);
         play = new IconButton(this);
         next = new IconButton(this);
-        next.set(IconButton.NEXT, "Next song", Look.RAISED, Look.TEXT);
+        next.set(IconButton.NEXT, Words.of("Next song"), Look.RAISED, Look.TEXT);
         keys.addView(previous, look.at(look.px(100), look.px(100), 0, 0, 24));
         keys.addView(play, look.at(look.px(124), look.px(124), 0, 0, 24));
         keys.addView(next, look.at(look.px(100), look.px(100), 0, 0, 0));
@@ -318,32 +370,39 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         boolean song = bt.connected() && bt.title() != null;
         String heading, line;
         if (bt.opening()) {
-            heading = "Starting Bluetooth…";
+            heading = Words.of("Starting Bluetooth…");
             line = "";
         } else if (!bt.open()) {
-            heading = noModule() ? "This isn't a Topway unit" : "Can't reach this unit's Bluetooth";
-            line = noModule() ? "Try the demo to look around." : "The original Bluetooth app still works.";
+            heading = noModule() ? Words.of("This isn't a Topway unit") : Words.of("Can't reach this unit's Bluetooth");
+            line = noModule() ? Words.of("Try the demo to look around.") : Words.of("The original Bluetooth app still works.");
         } else if (!bt.connected()) {
-            heading = "No phone connected";
-            line = "Connect one to play music.";
+            heading = Words.of("No phone connected");
+            line = Words.of("Connect one to play music.");
         } else {
-            heading = song ? bt.title() : "Ready to play";
-            line = song ? bt.artist() : "Press play to start your music.";
+            heading = song ? bt.title() : Words.of("Ready to play");
+            line = song ? bt.artist() : Words.of("Press play to start your music.");
         }
         title.setText(heading);
         Look.put(artist, line);
         Look.put(album, song ? bt.album() : null);
-        showCover(song);
+        cover.show(song ? bt.title() : null, bt.artist(), null);
 
         boolean keys = bt.connected();
         ((View) play.getParent()).setVisibility(keys ? View.VISIBLE : View.GONE);
         play.set(bt.playing() ? IconButton.PAUSE : IconButton.PLAY,
-                bt.playing() ? "Pause" : "Play", look.accent, Look.ON_ACCENT);
-        if (keys || bt.opening()) {
+                bt.playing() ? Words.of("Pause") : Words.of("Play"), look.accent, Look.ON_ACCENT);
+        if (bt.demo() && keys && library.songs().isEmpty()) {
+            musicAction.setVisibility(View.VISIBLE);
+            musicAction.setText(Words.of("Play my own songs"));
+            musicAction.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { MainActivity.this.open(SONGS); }
+            });
+        } else if (keys || bt.opening()) {
             musicAction.setVisibility(View.GONE);
         } else {
             musicAction.setVisibility(View.VISIBLE);
-            musicAction.setText(bt.open() ? "Choose a phone" : noModule() ? "Start demo" : "Open original app");
+            musicAction.setText(bt.open() ? Words.of("Choose a phone") : noModule() ? Words.of("Start demo") : Words.of("Open original app"));
             musicAction.setOnClickListener(bt.open() ? new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { MainActivity.this.open(PHONES); }
@@ -353,25 +412,6 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             } : openFactoryApp);
         }
         showPosition();
-    }
-
-    private void showCover(boolean song) {
-        // The folder's songs are part of it: a cover may turn up once they are read.
-        final String now = song ? bt.title() + "\n" + bt.artist() + "\n" + library.version() : "";
-        if (now.equals(coverFor)) return;
-        String before = coverFor;
-        coverFor = now;
-        if (!song || before == null || !before.startsWith(bt.title() + "\n" + bt.artist() + "\n")) {
-            art.setSong(song ? bt.title() + bt.artist() : null, look.accent);
-        }
-        if (!song) return;
-        final ArtView on = art;
-        Covers.ofPlaying(this, bt.title(), bt.artist(), look.px(ART), new Covers.Listener() {
-            @Override
-            public void onCover(android.graphics.Bitmap b) { on.setCover(b); }
-            @Override
-            public boolean wanted() { return on == art && now.equals(coverFor); }
-        });
     }
 
     /** True on a phone or a simulator, where only the demo can run. */
@@ -401,17 +441,17 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.setGravity(Gravity.TOP);
 
         LinearLayout left = look.column();
-        left.addView(look.text("Your phones", 26, Look.TEXT, true), look.wide(0));
+        left.addView(look.text(Words.of("Your phones"), 26, Look.TEXT, true), look.wide(0));
         phonesNotice = look.text("", 20, look.accent, false);
         left.addView(phonesNotice, look.wide(8));
         pairedList = look.column();
         left.addView(look.scroll(pairedList), look.fillBelow(12));
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, FILL, 1);
-        l.rightMargin = look.px(40);
+        l.setMarginEnd(look.px(40));
         page.addView(left, l);
 
         LinearLayout right = look.column();
-        right.addView(look.text("Add a phone", 26, Look.TEXT, true), look.wide(0));
+        right.addView(look.text(Words.of("Add a phone"), 26, Look.TEXT, true), look.wide(0));
         searchHint = look.text("", 20, Look.SOFT, false);
         right.addView(searchHint, look.wide(8));
         searchButton = look.button("", true);
@@ -433,10 +473,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         Look.put(phonesNotice, bt.open() ? bt.notice() : null);
         searchButton.setEnabled(bt.open());
         searchButton.setAlpha(bt.open() ? 1f : 0.35f);
-        searchButton.setText(bt.searching() ? "Stop searching" : "Search for phones");
-        searchHint.setText(!bt.open() ? "Bluetooth control isn't available. See Setup."
-                : bt.unitName() == null ? "Open Bluetooth settings on your phone first."
-                : "Open Bluetooth settings on your phone. This unit is called \"" + bt.unitName() + "\".");
+        searchButton.setText(bt.searching() ? Words.of("Stop searching") : Words.of("Search for phones"));
+        searchHint.setText(!bt.open() ? Words.of("Bluetooth control isn't available. See Setup.")
+                : bt.unitName() == null ? Words.of("Open Bluetooth settings on your phone first.")
+                : Words.of("Open Bluetooth settings on your phone. This unit is called \"") + bt.unitName() + "\".");
 
         // Rebuilt only when it differs, so the lists keep their place while music plays.
         List<BtLink.Phone> known = bt.paired(), found = bt.found();
@@ -450,26 +490,26 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
         pairedList.removeAllViews();
         for (BtLink.Phone p : known) pairedList.addView(phoneRow(p, false), look.wide(10));
-        if (known.isEmpty() && bt.open()) pairedList.addView(look.text("No phones saved on this unit yet.", 20, Look.SOFT, false), look.wide(4));
+        if (known.isEmpty() && bt.open()) pairedList.addView(look.text(Words.of("No phones saved on this unit yet."), 20, Look.SOFT, false), look.wide(4));
         foundList.removeAllViews();
         for (BtLink.Phone p : found) foundList.addView(phoneRow(p, true), look.wide(10));
-        if (found.isEmpty() && bt.searching()) foundList.addView(look.text("Searching…", 20, Look.SOFT, false), look.wide(4));
+        if (found.isEmpty() && bt.searching()) foundList.addView(look.text(Words.of("Searching…"), 20, Look.SOFT, false), look.wide(4));
     }
 
     private View phoneRow(final BtLink.Phone p, boolean isNew) {
         final boolean on = bt.isConnected(p);
         boolean busy = bt.connecting() != null && bt.connecting().address.equals(p.address);
         LinearLayout r = look.row();
-        r.setPadding(look.px(22), look.px(8), look.px(10), look.px(8));
+        r.setPaddingRelative(look.px(22), look.px(8), look.px(10), look.px(8));
         r.setBackground(look.round(Look.PANEL, 14));
         LinearLayout words = look.column();
         words.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = look.text(p.label(), 24, Look.TEXT, false);
         Look.oneLine(name);
         words.addView(name, look.wide(0));
-        if (on) words.addView(look.text("Connected", 18, look.accent, false), look.wide(0));
+        if (on) words.addView(look.text(Words.of("Connected"), 18, look.accent, false), look.wide(0));
         r.addView(words, new LinearLayout.LayoutParams(0, look.px(64), 1));
-        TextView act = look.button(busy ? "Connecting…" : on ? "Disconnect" : isNew ? "Pair" : "Connect", false);
+        TextView act = look.button(busy ? Words.of("Connecting…") : on ? Words.of("Disconnect") : isNew ? Words.of("Pair") : Words.of("Connect"), false);
         act.setEnabled(!busy);
         act.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -500,12 +540,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(updateNote, look.wide(8));
 
         LinearLayout top = look.row();
-        top.addView(look.text("Color", 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 28));
+        top.addView(look.text(Words.of("Color"), 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 28));
         for (int i = 0; i < Look.ACCENTS.length; i++) {
             final int choice = i;
             boolean on = Look.ACCENTS[i] == look.accent;
-            TextView b = look.text(Look.ACCENT_NAMES[i], 20, on ? Look.ON_ACCENT : Look.ACCENTS[i], true);
-            b.setGravity(Gravity.CENTER);
+            TextView b = look.text(Words.of(Look.ACCENT_NAMES[i]), 20, on ? Look.ON_ACCENT : Look.ACCENTS[i], true);
+            Look.center(b);
             b.setPadding(look.px(26), 0, look.px(26), 0);
             b.setBackground(look.round(on ? look.accent : Look.PANEL, 32));
             b.setOnClickListener(new View.OnClickListener() {
@@ -520,6 +560,36 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }
         page.addView(top, look.wide(20));
 
+        LinearLayout more = look.row();
+        more.addView(look.text(Words.of("Language"), 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 20));
+        TextView language = look.button(Words.arabic() ? "English" : "\u0627\u0644\u0639\u0631\u0628\u064a\u0629", false);
+        language.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Words.setArabic(MainActivity.this, !Words.arabic());
+                updateNoteText = "";
+                build();
+                update();
+                Widget.follow(MainActivity.this);
+            }
+        });
+        more.addView(language, look.at(WRAP, look.px(64), 0, 0, 0));
+        more.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        more.addView(look.text(Words.of("Night mode"), 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 20));
+        final String[] nights = {"Never", "6 PM to 6 AM", "Always"};
+        final TextView night = action(Words.of(nights[prefs.getInt("night", 0)]), null);
+        night.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int mode = (prefs.getInt("night", 0) + 1) % 3;
+                prefs.edit().putInt("night", mode).apply();
+                night.setText(Words.of(nights[mode]));
+                showNight();
+            }
+        });
+        more.addView(night, look.at(WRAP, look.px(64), 0, 0, 0));
+        page.addView(more, look.wide(20));
+
         LinearLayout covers = look.row();
         final TextView coversNote = look.text("", 20, Look.SOFT, false);
         final TextView online = action("", null);
@@ -527,10 +597,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             @Override
             public void run() {
                 boolean on = Covers.online(MainActivity.this);
-                online.setText(on ? "Turn off" : "Turn on");
-                online.setContentDescription(on ? "Turn off online covers" : "Turn on online covers");
-                coversNote.setText(on ? "On. Song and artist names go to Apple's music search when your files have no cover."
-                        : "Off. Covers come only from the folder on the Songs page.");
+                online.setText(on ? Words.of("Turn off") : Words.of("Turn on"));
+                online.setContentDescription(on ? Words.of("Turn off online covers") : Words.of("Turn on online covers"));
+                coversNote.setText(on ? Words.of("On. Song and artist names go to Apple's music search when your files have no cover.")
+                        : Words.of("Off. Covers come only from the folder on the Songs page."));
             }
         };
         online.setOnClickListener(new View.OnClickListener() {
@@ -542,7 +612,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         showOnline.run();
         LinearLayout coverWords = look.column();
-        coverWords.addView(look.text("Online covers", 26, Look.TEXT, true), look.wide(0));
+        coverWords.addView(look.text(Words.of("Online covers"), 26, Look.TEXT, true), look.wide(0));
         coverWords.addView(coversNote, look.wide(2));
         covers.addView(coverWords, new LinearLayout.LayoutParams(0, WRAP, 1));
         covers.addView(online, look.at(WRAP, look.px(64), 0, 16, 0));
@@ -552,13 +622,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         unitName = look.text("", 24, Look.TEXT, false);
         Look.oneLine(unitName);
         names.addView(unitName, new LinearLayout.LayoutParams(0, WRAP, 1));
-        names.addView(action("Change name", new View.OnClickListener() {
+        names.addView(action(Words.of("Change name"), new View.OnClickListener() {
             @Override
             public void onClick(View v) { edit(false); }
         }), look.at(WRAP, look.px(64), 0, 12, 24));
         unitPin = look.text("", 24, Look.TEXT, false);
         names.addView(unitPin, look.at(WRAP, WRAP, 0, 0, 0));
-        names.addView(action("Change PIN", new View.OnClickListener() {
+        names.addView(action(Words.of("Change PIN"), new View.OnClickListener() {
             @Override
             public void onClick(View v) { edit(true); }
         }), look.at(WRAP, look.px(64), 0, 12, 0));
@@ -574,19 +644,19 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(putBack, look.at(WRAP, look.px(64), 12, 0, 0));
 
         LinearLayout check = look.row();
-        check.addView(look.text("Bluetooth check", 26, Look.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1));
-        check.addView(action("Check again", new View.OnClickListener() {
+        check.addView(look.text(Words.of("Bluetooth check"), 26, Look.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1));
+        check.addView(action(Words.of("Check again"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 bt.start();
                 checkAccess();
             }
         }), look.at(WRAP, look.px(64), 0, 0, 12));
-        check.addView(action(bt.demo() ? "Stop demo" : "Demo", new View.OnClickListener() {
+        check.addView(action(bt.demo() ? Words.of("Stop demo") : Words.of("Demo"), new View.OnClickListener() {
             @Override
             public void onClick(View v) { switchDemo(); }
         }), look.at(WRAP, look.px(64), 0, 0, 12));
-        check.addView(action("Open original app", openFactoryApp), look.at(WRAP, look.px(64), 0, 0, 0));
+        check.addView(action(Words.of("Open original app"), openFactoryApp), look.at(WRAP, look.px(64), 0, 0, 0));
         page.addView(check, look.wide(24));
 
         checkState = look.text("", 20, Look.TEXT, false);
@@ -607,13 +677,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         tests.addView(recordButton, look.at(WRAP, look.px(64), 0, 0, 12));
         if (bt.demo()) {
-            tests.addView(action("Demo a call", new View.OnClickListener() {
+            tests.addView(action(Words.of("Demo a call"), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.dial(DemoChannel.INCOMING); }
             }), look.at(WRAP, look.px(64), 0, 0, 0));
         }
         page.addView(tests, look.wide(14));
-        callsNote = look.text("Recording. Have someone call you, answer, then hang up.", 20, look.accent, false);
+        callsNote = look.text(Words.of("Recording. Have someone call you, answer, then hang up."), 20, look.accent, false);
         page.addView(callsNote, look.wide(10));
         checkReplies = look.text("", 18, Look.SOFT, false);
         checkReplies.setLineSpacing(0, 1.2f);
@@ -635,16 +705,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         field.setSelection(field.length());
         field.setInputType(pin ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(pin ? 4 : 20)});
-        new AlertDialog.Builder(this).setTitle(pin ? "PIN (4 digits)" : "Name that phones see")
+        new AlertDialog.Builder(this).setTitle(pin ? Words.of("PIN (4 digits)") : Words.of("Name that phones see"))
                 .setView(field)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(Words.of("Save"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         String s = field.getText().toString().trim();
                         if (pin ? s.length() != 4 : s.isEmpty()) {
-                            Toast.makeText(MainActivity.this, pin ? "The PIN needs 4 digits. Nothing changed."
-                                    : "The name can't be empty. Nothing changed.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, pin ? Words.of("The PIN needs 4 digits. Nothing changed.")
+                                    : Words.of("The name can't be empty. Nothing changed."), Toast.LENGTH_LONG).show();
                         } else if (pin) {
                             bt.setPin(s);
                         } else {
@@ -674,21 +744,21 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private void askToTurnOriginal() {
         final boolean on = OriginalApp.off(this);
         if (!on && bt.soundPath() != 0) {
-            Look.put(originalNote, "Not available: the unit's Bluetooth sound may go through the original app.");
+            Look.put(originalNote, Words.of("Not available: the unit's Bluetooth sound may go through the original app."));
             return;
         }
         if (!Boolean.TRUE.equals(shellReady)) {
-            Look.put(originalNote, "The unit doesn't take this command yet. In Developer options, turn on USB debugging "
-                    + "and any option for debugging over Wi-Fi or network. Then tap Check again.");
+            Look.put(originalNote, Words.of("The unit doesn't take this command yet. In Developer options, turn on USB debugging ")
+                    + Words.of("and any option for debugging over Wi-Fi or network. Then tap Check again."));
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle(on ? "Turn the original app back on?" : "Turn the original app off?")
-                .setMessage(on ? "It takes over again after a restart."
-                        : "After a restart, Bluetooth+ handles calls and music alone. You can turn the original back on here.\n\n"
-                        + "If Android asks to allow USB debugging, check \"Always allow\" and tap Allow.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(on ? "Turn on" : "Turn off", new DialogInterface.OnClickListener() {
+                .setTitle(on ? Words.of("Turn the original app back on?") : Words.of("Turn the original app off?"))
+                .setMessage(on ? Words.of("It takes over again after a restart.")
+                        : Words.of("After a restart, Bluetooth+ handles calls and music alone. You can turn the original back on here.\n\n")
+                        + Words.of("If Android asks to allow USB debugging, check \"Always allow\" and tap Allow."))
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(on ? Words.of("Turn on") : Words.of("Turn off"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) { turnOriginal(on); }
                 }).show();
@@ -696,7 +766,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void turnOriginal(final boolean on) {
         turning = true;
-        Look.put(originalNote, "Working. If Android asks, tap Allow.");
+        Look.put(originalNote, Words.of("Working. If Android asks, tap Allow."));
         updateSetup();
         new Thread(new Runnable() {
             @Override
@@ -710,8 +780,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         if (!bt.demo()) CallService.follow(MainActivity.this);
                         if (page != SETUP) return;
                         Look.put(originalNote, problem == null
-                                ? "Done. Restart the unit now, so that the change takes effect."
-                                : "That didn't work (" + problem + "). Nothing changed.");
+                                ? Words.of("Done. Restart the unit now, so that the change takes effect.")
+                                : Words.of("That didn't work (") + problem + Words.of("). Nothing changed."));
                         updateSetup();
                     }
                 });
@@ -722,6 +792,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private void switchDemo() {
         bt.remove(this);
         bt = BtLink.setDemo(!bt.demo());
+        bt.setDemoFiles(library.songs());
+        Widget.follow(this);
         bt.add(this);
         if (!bt.demo()) CallService.follow(this);
         bt.start();
@@ -768,8 +840,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         checkingUpdate = false;
                         if (release != null) available = release;
                         if (release != null) updateNoteText = "";
-                        else if (loud && error != null) updateNoteText = "Couldn't check for updates: " + error + ".";
-                        else if (loud) updateNoteText = "You have the latest version.";
+                        else if (loud && error != null) updateNoteText = Words.of("Couldn't check for updates: ") + error + ".";
+                        else if (loud) updateNoteText = Words.of("You have the latest version.");
                         UsbLog.add("update check: " + (release != null ? "v" + release.versionName + " available"
                                 : error != null ? "failed: " + error : "up to date"));
                         if (page == SETUP) updateSetup();
@@ -783,7 +855,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         final Updater.Release r = available;
         if (r == null || downloading) return;
         downloading = true;
-        updateNoteText = "Downloading version " + r.versionName + "…";
+        updateNoteText = Words.of("Downloading version ") + r.versionName + "…";
         updateSetup();
         new Thread(new Runnable() {
             @Override
@@ -798,8 +870,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                                 @Override
                                 public void run() {
                                     if (!downloading) return;
-                                    updateNoteText = percent < 0 ? "Downloading version " + r.versionName + "…"
-                                            : "Downloading version " + r.versionName + "… " + percent + "%";
+                                    updateNoteText = percent < 0 ? Words.of("Downloading version ") + r.versionName + "…"
+                                            : Words.of("Downloading version ") + r.versionName + "… " + percent + "%";
                                     if (page == SETUP) updateSetup();
                                 }
                             });
@@ -815,15 +887,15 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                     public void run() {
                         downloading = false;
                         if (error != null) {
-                            updateNoteText = "Couldn't download the update: " + error + ".";
+                            updateNoteText = Words.of("Couldn't download the update: ") + error + ".";
                             UsbLog.add("update download failed: " + error);
                         } else {
                             try {
                                 Updater.install(getApplicationContext(), file);
-                                updateNoteText = "Follow Android's installer to finish. If it asks, allow installs from Bluetooth+.";
+                                updateNoteText = Words.of("Follow Android's installer to finish. If it asks, allow installs from Bluetooth+.");
                                 UsbLog.add("update download: v" + r.versionName + " ok, installer opened");
                             } catch (RuntimeException noInstaller) {
-                                updateNoteText = "This unit has no installer that Bluetooth+ can open.";
+                                updateNoteText = Words.of("This unit has no installer that Bluetooth+ can open.");
                                 UsbLog.add("update installer refused: " + noInstaller.getClass().getSimpleName());
                             }
                         }
@@ -838,20 +910,20 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         appVersion.setText("Bluetooth+ " + versionName());
         boolean busy = checkingUpdate || downloading;
         updateButton.setEnabled(!busy && !bt.demo());
-        updateButton.setText(downloading ? "Downloading…"
-                : available != null ? "Install " + available.versionName
-                : checkingUpdate ? "Checking…" : "Check for updates");
+        updateButton.setText(downloading ? Words.of("Downloading…")
+                : available != null ? Words.of("Install ") + available.versionName
+                : checkingUpdate ? Words.of("Checking…") : Words.of("Check for updates"));
         if (updateNoteText.isEmpty() && available != null) {
-            updateNoteText = "Version " + available.versionName + " is ready to install."
+            updateNoteText = Words.of("Version ") + available.versionName + Words.of(" is ready to install.")
                     + (available.notes.isEmpty() ? "" : " " + available.notes);
         }
         Look.put(updateNote, bt.demo() ? null : updateNoteText);
         // Remembered, so that they can be put back if the unit ever loses them again.
         if (!bt.demo() && bt.unitName() != null) prefs.edit().putString("name", bt.unitName()).apply();
         if (!bt.demo() && bt.pin() != null) prefs.edit().putString("pin", bt.pin()).apply();
-        unitName.setText("Name: " + (bt.unitName() == null ? "none" : bt.unitName()));
-        unitPin.setText("PIN: " + (bt.pin() == null ? "none" : bt.pin()));
-        Look.put(putBack, bt.lostNameOrPin() ? "Put the name and PIN back" : null);
+        unitName.setText(Words.of("Name: ") + (bt.unitName() == null ? "none" : bt.unitName()));
+        unitPin.setText(Words.of("PIN: ") + (bt.pin() == null ? "none" : bt.pin()));
+        Look.put(putBack, bt.lostNameOrPin() ? Words.of("Put the name and PIN back") : null);
 
         DisplayMetrics m = getResources().getDisplayMetrics();
         String system = TopwayChannel.property("ro.tw.version");
@@ -880,9 +952,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 .append(" at ").append(m.densityDpi);
         checkState.setText(s);
         originalButton.setVisibility(TopwayChannel.present() && !bt.demo() ? View.VISIBLE : View.GONE);
-        originalButton.setText(OriginalApp.off(this) ? "Turn original app back on" : "Turn original app off");
+        originalButton.setText(OriginalApp.off(this) ? Words.of("Turn original app back on") : Words.of("Turn original app off"));
         originalButton.setEnabled(!turning);
-        recordButton.setText(bt.recording() ? "Stop recording" : "Record a call's codes");
+        recordButton.setText(bt.recording() ? Words.of("Stop recording") : Words.of("Record a call's codes"));
         callsNote.setVisibility(bt.recording() ? View.VISIBLE : View.GONE);
         String r = bt.recentReplies(), recorded = bt.recordedReplies();
         checkReplies.setText((recorded.isEmpty() ? "" : "Call recording (no names or numbers):\n" + recorded + "\n\n")
@@ -900,7 +972,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 startActivity(i);
             } catch (Exception e) {
                 Toast.makeText(MainActivity.this,
-                        "Couldn't open the original Bluetooth app. Open it from the home screen.",
+                        Words.of("Couldn't open the original Bluetooth app. Open it from the home screen."),
                         Toast.LENGTH_LONG).show();
             }
         }

@@ -9,6 +9,7 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 
 /** The cover of a song, or a record coloured by the song when there is none. */
@@ -17,6 +18,7 @@ final class ArtView extends View {
     private final RectF box = new RectF();
     private int sleeve, label;
     private Bitmap cover;
+    private View tinted;
 
     ArtView(Context c) {
         super(c);
@@ -26,6 +28,39 @@ final class ArtView extends View {
     void setCover(Bitmap b) {
         cover = b;
         invalidate();
+        if (b != null) paintBackground(main(b));
+    }
+
+    /** Colors a background to match the cover, from now on. */
+    void tint(View background) { tinted = background; }
+
+    private void paintBackground(int color) {
+        if (tinted == null) return;
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        // Dark enough for white words on any cover.
+        hsv[1] = Math.min(hsv[1], 0.7f);
+        hsv[2] = 0.30f;
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.HSVToColor(hsv), Look.BACKGROUND});
+        tinted.setBackground(d);
+    }
+
+    /** The color that stands out in a picture: an average in which vivid spots count for more. */
+    private static int main(Bitmap b) {
+        Bitmap small = Bitmap.createScaledBitmap(b, 16, 16, true);
+        float red = 0, green = 0, blue = 0, all = 0;
+        float[] hsv = new float[3];
+        for (int i = 0; i < 256; i++) {
+            int p = small.getPixel(i % 16, i / 16);
+            Color.colorToHSV(p, hsv);
+            float weight = 0.02f + hsv[1] * hsv[1] * hsv[2];
+            red += Color.red(p) * weight;
+            green += Color.green(p) * weight;
+            blue += Color.blue(p) * weight;
+            all += weight;
+        }
+        return Color.rgb((int) (red / all), (int) (green / all), (int) (blue / all));
     }
 
     /** Shows the record for a song, until its cover is set. */
@@ -40,6 +75,11 @@ final class ArtView extends View {
             label = accent;
         }
         invalidate();
+        if (song == null) {
+            if (tinted != null) tinted.setBackgroundColor(Look.BACKGROUND);
+        } else {
+            paintBackground(sleeve);
+        }
     }
 
     @Override

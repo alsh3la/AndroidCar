@@ -1,4 +1,4 @@
-6
-0.6
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.6.apk
-Covers, songs from a folder, and updates from inside the app.
+7
+0.7
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.7.apk
+Driving screen, song search, favorites, night mode, widget and optional Arabic.

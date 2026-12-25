@@ -28,6 +28,13 @@ final class SongLibrary {
     static final class Song {
         final File file;
         String title, artist, album;
+        private String words;
+
+        /** For the search field: every name of the song as plain letters. */
+        String words() {
+            if (words == null) words = letters(title + " " + artist + " " + album);
+            return words;
+        }
 
         Song(File file) {
             this.file = file;
@@ -166,6 +173,7 @@ final class SongLibrary {
             if (title != null) s.title = title;
             if (artist != null) s.artist = artist;
             s.album = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
+            s.words = null;
         } catch (RuntimeException unreadable) {
             // The file name stands in.
         } finally {
@@ -207,7 +215,7 @@ final class SongLibrary {
         return cut.isEmpty() ? whole : cut;
     }
 
-    private static String letters(String s) {
+    static String letters(String s) {
         return Normalizer.normalize(s, Normalizer.Form.NFKD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
                 .replace('\u0649', '\u064A').replace('\u0629', '\u0647').replace("\u0640", "")
                 .replaceAll("[^\\p{L}\\p{N}]", "");
@@ -235,6 +243,6 @@ final class SongLibrary {
     }
 
     static String driveName(File f) {
-        return f.equals(Environment.getExternalStorageDirectory()) ? "This unit" : "USB: " + f.getName();
+        return f.equals(Environment.getExternalStorageDirectory()) ? Words.of("This unit") : "USB: " + f.getName();
     }
 }

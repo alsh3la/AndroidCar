@@ -10,9 +10,13 @@ CP=$(ls "$LIB"/*.jar | tr '\n' ':')../out/classes:$ANDROID
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 mkdir -p out "$OUT/all"
 javac -nowarn -d "$OUT/all" -cp "$(ls "$SDK"/*-14-*.jar | head -1):$CP" $(find t android androidx -name '*.java') || exit 1
+# Lets the tests use the app's real manifest, layouts and pictures.
+mkdir -p "$OUT/all/com/android/tools"
+printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.btplus.car\n' \
+  "$PWD/../AndroidManifest.xml" "$PWD/../out/base.apk" > "$OUT/all/com/android/tools/test_config.properties"
 # The simulator test needs a device without Topway's class.
 cp -r "$OUT/all" "$OUT/sim" && rm -rf "$OUT/sim/android/tw"
 run() { java -Drobolectric.offline=true -Drobolectric.dependency.dir="$SDK" -cp "$OUT/$1:$CP" "${@:2}" 2>&1 | grep -E ' ok=|Error|UiTest.java'; }
 run all t.One calls normal & run all t.One alone names log & run all t.One android81 unreachable &
-run all t.One big small demo & run all t.One original update songs online & run sim t.Two sim &
+run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run sim t.Two sim &
 wait

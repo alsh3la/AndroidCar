@@ -8,7 +8,7 @@ import android.view.View;
 
 /** A round button that draws its own play, pause or skip sign. */
 final class IconButton extends View {
-    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREVIOUS = 3;
+    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREVIOUS = 3, SHUFFLE = 4, REPEAT = 5, REPEAT_ONE = 6;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -54,12 +54,36 @@ final class IconButton extends View {
             c.drawRect(cx + r * 0.25f, cy - r, cx + r * 0.85f, cy + r, paint);
         } else if (icon == PLAY) {
             triangle(c, cx - r * 0.65f, cx + r * 1.05f, cy, r * 1.05f);
+        } else if (icon == SHUFFLE) {
+            stroke(s);
+            path.reset();
+            for (int d = -1; d <= 1; d += 2) {
+                path.moveTo(cx - r * 1.2f, cy + d * r * 0.7f);
+                path.cubicTo(cx, cy + d * r * 0.7f, cx, cy - d * r * 0.7f, cx + r * 0.7f, cy - d * r * 0.7f);
+            }
+            c.drawPath(path, paint);
+            paint.setStyle(Paint.Style.FILL);
+            triangle(c, cx + r * 0.7f, cx + r * 1.4f, cy - r * 0.7f, r * 0.5f);
+            triangle(c, cx + r * 0.7f, cx + r * 1.4f, cy + r * 0.7f, r * 0.5f);
+        } else if (icon == REPEAT || icon == REPEAT_ONE) {
+            stroke(s);
+            path.reset();
+            path.addRoundRect(cx - r * 1.2f, cy - r * 0.8f, cx + r * 1.2f, cy + r * 0.8f, r * 0.6f, r * 0.6f, Path.Direction.CW);
+            c.drawPath(path, paint);
+            paint.setStyle(Paint.Style.FILL);
+            triangle(c, cx - r * 0.1f, cx + r * 0.65f, cy - r * 0.8f, r * 0.55f);
+            if (icon == REPEAT_ONE) c.drawRect(cx - r * 0.1f, cy - r * 0.1f, cx + r * 0.12f, cy + r * 0.5f, paint);
         } else {
             float d = icon == NEXT ? 1 : -1;
             triangle(c, cx - d * r, cx + d * r * 0.6f, cy, r);
             float a = cx + d * r * 0.65f, b = cx + d * r * 1.0f;
             c.drawRect(Math.min(a, b), cy - r, Math.max(a, b), cy + r, paint);
         }
+    }
+
+    private void stroke(float s) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(s * 0.045f);
     }
 
     private void triangle(Canvas c, float back, float tip, float cy, float half) {

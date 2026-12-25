@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 A=/usr/lib/android-sdk/platforms/android-23/android.jar
 rm -rf out && mkdir -p out/classes out/gen
 aapt package -f -m -J out/gen -M AndroidManifest.xml -S res -I "$A" -F out/base.apk
-javac -nowarn -source 8 -target 8 -bootclasspath "$A" -d out/classes $(find src out/gen -name '*.java')
+javac -encoding UTF-8 -nowarn -source 8 -target 8 -bootclasspath "$A" -d out/classes $(find src out/gen -name '*.java')
 dalvik-exchange --dex --output=out/classes.dex out/classes
 (cd out && aapt add base.apk classes.dex >/dev/null)
 zipalign -f 4 out/base.apk out/aligned.apk

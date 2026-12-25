@@ -24,7 +24,9 @@ final class CallsPage {
     private final Look look;
     private final BtLink bt;
     private final LinearLayout root;
-    private boolean showContacts;
+    private static final int RECENT = 0, CONTACTS = 1, FAVORITES = 2;
+    private int shown = RECENT;
+    private List<BtLink.Person> favorites = new ArrayList<BtLink.Person>();
     private String typed = "", search = "";
     private String shape;
     private int shownLists = -1;
@@ -37,13 +39,14 @@ final class CallsPage {
         this.look = look;
         this.bt = bt;
         root = look.row();
+        favorites = Favorites.all(look.context);
     }
 
     View view() { return root; }
 
     static String stateText(BtLink bt) {
-        if (bt.call() == BtLink.INCOMING) return "Incoming call";
-        if (bt.call() != BtLink.ACTIVE) return "Calling…";
+        if (bt.call() == BtLink.INCOMING) return Words.of("Incoming call");
+        if (bt.call() != BtLink.ACTIVE) return Words.of("Calling…");
         long s = bt.callMs() / 1000;
         return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
     }
@@ -51,14 +54,14 @@ final class CallsPage {
     void update() {
         // Rebuilt only when the page changes shape, so typing and scrolling are not lost.
         String now = bt.inCall() ? bt.call() + (bt.secondCaller() == null ? "" : "+")
-                : bt.connected() ? "idle" + showContacts : "none";
+                : bt.connected() ? "idle" + shown + (shown == FAVORITES ? favorites.size() : 0) : "none";
         if (!now.equals(shape)) {
             shape = now;
             root.removeAllViews();
             shownLists = -1;
             if (bt.inCall()) buildCall();
             else if (bt.connected()) buildIdle();
-            else root.addView(look.text("Connect a phone to make calls. Choose one on the Phones page.",
+            else root.addView(look.text(Words.of("Connect a phone to make calls. Choose one on the Phones page."),
                         28, Look.SOFT, false), look.wide(0));
         }
         tick();
@@ -69,7 +72,7 @@ final class CallsPage {
     void tick() {
         if (!bt.inCall() || who == null) return;
         BtLink.Person p = bt.caller();
-        who.setText(p == null ? "Unknown caller" : p.label());
+        who.setText(p == null ? Words.of("Unknown caller") : p.label());
         state.setText((p == null || p.name == null || p.number == null ? "" : p.number + "    ") + stateText(bt));
     }
 
@@ -87,14 +90,14 @@ final class CallsPage {
 
         LinearLayout main = look.row();
         if (incoming) {
-            TextView answer = look.button("Answer", Look.ANSWER);
+            TextView answer = look.button(Words.of("Answer"), Look.ANSWER);
             answer.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.answer(); }
             });
             main.addView(answer, look.at(look.px(200), look.px(96), 0, 0, 20));
         }
-        TextView end = look.button(incoming ? "Decline" : "Hang up", Look.HANG_UP);
+        TextView end = look.button(incoming ? Words.of("Decline") : Words.of("Hang up"), Look.HANG_UP);
         end.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.hangUp(); }
@@ -104,13 +107,13 @@ final class CallsPage {
 
         if (!incoming) {
             LinearLayout more = look.row();
-            TextView sound = look.button("Car / phone sound", false);
+            TextView sound = look.button(Words.of("Car / phone sound"), false);
             sound.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.moveCallSound(); }
             });
             more.addView(sound, look.at(Look.WRAP, look.px(72), 0, 0, 12));
-            TextView mute = look.button("Mute", false);
+            TextView mute = look.button(Words.of("Mute"), false);
             mute.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.mute(); }
@@ -129,12 +132,12 @@ final class CallsPage {
         LinearLayout r = look.row();
         r.setPadding(look.px(20), look.px(10), look.px(10), look.px(10));
         r.setBackground(look.round(Look.PANEL, 14));
-        TextView t = look.text("Also calling: " + bt.secondCaller().label(), 22, Look.TEXT, false);
+        TextView t = look.text(Words.of("Also calling: ") + bt.secondCaller().label(), 22, Look.TEXT, false);
         Look.oneLine(t);
         r.addView(t, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView yes = look.button("Switch", false), no = look.button("Decline", false);
-        yes.setContentDescription("Switch to the second call");
-        no.setContentDescription("Decline the second call");
+        TextView yes = look.button(Words.of("Switch"), false), no = look.button(Words.of("Decline"), false);
+        yes.setContentDescription(Words.of("Switch to the second call"));
+        no.setContentDescription(Words.of("Decline the second call"));
         yes.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.answerSecond(); }
@@ -156,7 +159,7 @@ final class CallsPage {
         number = look.text("", 32, Look.TEXT, true);
         Look.oneLine(number);
         line.addView(number, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView delete = look.button("Delete", false);
+        TextView delete = look.button(Words.of("Delete"), false);
         delete.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -173,8 +176,8 @@ final class CallsPage {
         line.addView(delete, look.at(Look.WRAP, look.px(60), 0, 8, 0));
         left.addView(line, look.wide(0));
         left.addView(keypad(false), look.wide(10));
-        callButton = look.button("Call", Look.ANSWER);
-        callButton.setContentDescription("Call this number");
+        callButton = look.button(Words.of("Call"), Look.ANSWER);
+        callButton.setContentDescription(Words.of("Call this number"));
         callButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.dial(typed); }
@@ -185,20 +188,29 @@ final class CallsPage {
 
         LinearLayout right = look.column();
         LinearLayout tabs = look.row();
-        tabs.addView(tab("Recent", false), look.at(Look.WRAP, look.px(60), 0, 0, 8));
-        tabs.addView(tab("Contacts", true), look.at(Look.WRAP, look.px(60), 0, 0, 8));
+        tabs.addView(tab("Recent", RECENT), look.at(Look.WRAP, look.px(60), 0, 0, 8));
+        tabs.addView(tab("Contacts", CONTACTS), look.at(Look.WRAP, look.px(60), 0, 0, 8));
+        tabs.addView(tab("Favorites", FAVORITES), look.at(Look.WRAP, look.px(60), 0, 0, 8));
         tabs.addView(new View(look.context), new LinearLayout.LayoutParams(0, 1, 1));
-        loadButton = look.button("Copy from phone", false);
+        loadButton = look.button(Words.of("Copy from phone"), false);
+        loadButton.setPadding(look.px(16), 0, look.px(16), 0);
         loadButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.loadContacts(); }
         });
-        loadButton.setVisibility(showContacts ? View.VISIBLE : View.GONE);
+        loadButton.setVisibility(shown == CONTACTS ? View.VISIBLE : View.GONE);
         tabs.addView(loadButton, look.at(Look.WRAP, look.px(60), 0, 0, 0));
         right.addView(tabs, look.wide(0));
-        if (showContacts) right.addView(searchField(), look.at(Look.FILL, look.px(60), 12, 0, 0));
+        if (shown == CONTACTS) right.addView(searchField(), look.at(Look.FILL, look.px(60), 12, 0, 0));
         listNote = look.text("", 20, Look.SOFT, false);
         right.addView(listNote, look.wide(12));
+        if (shown == FAVORITES) {
+            adapter = null;
+            Look.put(listNote, favorites.isEmpty() ? Words.of("No favorites yet. Tap the star next to a contact.") : null);
+            right.addView(look.scroll(favoriteKeys()), look.fillBelow(8));
+            root.addView(right, new LinearLayout.LayoutParams(0, Look.FILL, 1));
+            return;
+        }
         ListView list = new ListView(look.context);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
@@ -208,16 +220,44 @@ final class CallsPage {
         root.addView(right, new LinearLayout.LayoutParams(0, Look.FILL, 1));
     }
 
-    private View tab(String words, final boolean contacts) {
-        boolean on = contacts == showContacts;
-        TextView t = look.text(words, 22, on ? Look.ON_ACCENT : Look.SOFT, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(look.px(22), 0, look.px(22), 0);
+    /** Two big keys on each line. */
+    private View favoriteKeys() {
+        LinearLayout all = look.column();
+        LinearLayout line = null;
+        for (int i = 0; i < favorites.size() + favorites.size() % 2; i++) {
+            if (i % 2 == 0) all.addView(line = look.row(), look.wide(i == 0 ? 0 : 12));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, look.px(120), 1);
+            if (i % 2 == 1) p.setMarginStart(look.px(12));
+            if (i == favorites.size()) {
+                line.addView(new View(look.context), p);
+                break;
+            }
+            final BtLink.Person who = favorites.get(i);
+            TextView t = look.text(who.label(), 28, Look.TEXT, true);
+            Look.center(t);
+            t.setMaxLines(2);
+            t.setPadding(look.px(14), 0, look.px(14), 0);
+            t.setBackground(look.round(Look.RAISED, 18));
+            t.setContentDescription(Words.of("Call ") + who.label());
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { bt.dial(who.number); }
+            });
+            line.addView(t, p);
+        }
+        return all;
+    }
+
+    private View tab(String words, final int which) {
+        boolean on = which == shown;
+        TextView t = look.text(Words.of(words), 22, on ? Look.ON_ACCENT : Look.SOFT, true);
+        Look.center(t);
+        t.setPadding(look.px(18), 0, look.px(18), 0);
         t.setBackground(look.round(on ? look.accent : Look.PANEL, 30));
         t.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showContacts = contacts;
+                shown = which;
                 update();
             }
         });
@@ -227,11 +267,12 @@ final class CallsPage {
     private View searchField() {
         EditText e = new EditText(look.context);
         e.setText(search);
-        e.setHint("Search contacts");
+        e.setHint(Words.of("Search contacts"));
         e.setTextColor(Look.TEXT);
         e.setHintTextColor(Look.SOFT);
         e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, look.px(22));
         e.setBackground(look.round(Look.PANEL, 14));
+        e.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         e.setPadding(look.px(20), 0, look.px(20), 0);
         e.setMaxLines(1);
         e.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
@@ -255,12 +296,12 @@ final class CallsPage {
 
     private void updateLists() {
         if (adapter == null) return;
-        loadButton.setText(bt.contactsLoading() ? "Copying…" : "Copy from phone");
+        loadButton.setText(bt.contactsLoading() ? Words.of("Copying…") : Words.of("Copy from phone"));
         loadButton.setEnabled(!bt.contactsLoading());
         if (shownLists == bt.listsVersion()) return;
         shownLists = bt.listsVersion();
         rows = new ArrayList<Object>();
-        if (showContacts) {
+        if (shown == CONTACTS) {
             String words = search.trim().toLowerCase(Locale.getDefault());
             for (BtLink.Person p : bt.contacts()) {
                 if (words.isEmpty() || p.label().toLowerCase(Locale.getDefault()).contains(words)
@@ -269,9 +310,9 @@ final class CallsPage {
         } else {
             rows.addAll(bt.recentCalls());
         }
-        Look.put(listNote, !rows.isEmpty() ? null : !showContacts ? "No recent calls."
-                : bt.contacts().isEmpty() ? "No contacts yet. Tap \"Copy from phone\", and allow it on your phone if it asks."
-                : "No contact matches.");
+        Look.put(listNote, !rows.isEmpty() ? null : shown == RECENT ? Words.of("No recent calls.")
+                : bt.contacts().isEmpty() ? Words.of("No contacts yet. Tap \"Copy from phone\", and allow it on your phone if it asks.")
+                : Words.of("No contact matches."));
         adapter.notifyDataSetChanged();
     }
 
@@ -279,12 +320,13 @@ final class CallsPage {
 
     private View keypad(final boolean tones) {
         LinearLayout pad = look.column();
+        pad.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         for (String[] keys : KEYS) {
             LinearLayout line = look.row();
             for (int i = 0; i < 3; i++) {
                 final String key = keys[i];
                 TextView t = look.text(key, 30, Look.TEXT, true);
-                t.setGravity(Gravity.CENTER);
+                Look.center(t);
                 t.setBackground(look.round(Look.PANEL, 14));
                 t.setContentDescription("Key " + key);
                 t.setOnClickListener(new View.OnClickListener() {
@@ -314,7 +356,7 @@ final class CallsPage {
 
     private void type(String now) {
         typed = now;
-        number.setText(now.isEmpty() ? "Enter a number" : now);
+        number.setText(now.isEmpty() ? Words.of("Enter a number") : now);
         number.setTextColor(now.isEmpty() ? Look.SOFT : Look.TEXT);
         number.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, look.px(now.isEmpty() ? 22 : 30));
         callButton.setAlpha(now.isEmpty() ? 0.35f : 1f);
@@ -346,7 +388,10 @@ final class CallsPage {
                 words.addView(name, look.wide(0));
                 words.addView(under, look.wide(0));
                 r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-                r.addView(look.text("Call", 20, look.accent, true), look.at(Look.WRAP, Look.WRAP, 0, 20, 0));
+                TextView star = look.text("", 30, look.accent, false);
+                Look.center(star);
+                r.addView(star, look.at(look.px(64), look.px(60), 0, 8, 0));
+                r.addView(look.text(Words.of("Call"), 20, look.accent, true), look.at(Look.WRAP, Look.WRAP, 0, 12, 0));
                 // The row sits in a frame, because a list drops its rows' own margins.
                 LinearLayout frame = look.column();
                 frame.addView(r, look.at(Look.FILL, Look.WRAP, 0, 0, 0));
@@ -354,16 +399,30 @@ final class CallsPage {
                 r = frame;
             }
             Object item = rows.get(i);
+            final boolean contact = item instanceof BtLink.Person;
             final BtLink.Person p = item instanceof BtLink.Recent ? ((BtLink.Recent) item).who : (BtLink.Person) item;
             LinearLayout inner = (LinearLayout) r.getChildAt(0), words = (LinearLayout) inner.getChildAt(0);
             ((TextView) words.getChildAt(0)).setText(p.label());
             boolean missed = item instanceof BtLink.Recent && ((BtLink.Recent) item).kind == BtLink.Recent.MISSED;
             String under = p.name == null ? "" : p.number;
-            if (item instanceof BtLink.Recent) under = KINDS[((BtLink.Recent) item).kind] + (under.isEmpty() ? "" : "    " + under);
+            if (item instanceof BtLink.Recent) under = Words.of(KINDS[((BtLink.Recent) item).kind]) + (under.isEmpty() ? "" : "    " + under);
             TextView second = (TextView) words.getChildAt(1);
             Look.put(second, under);
             second.setTextColor(missed ? Look.HANG_UP : Look.SOFT);
-            inner.setContentDescription("Call " + p.label());
+            TextView star = (TextView) inner.getChildAt(1);
+            star.setVisibility(contact ? View.VISIBLE : View.GONE);
+            boolean favorite = Favorites.has(favorites, p);
+            star.setText(favorite ? "\u2605" : "\u2606");
+            star.setContentDescription((favorite ? Words.of("Remove from favorites: ") : Words.of("Add to favorites: ")) + p.label());
+            star.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Favorites.toggle(look.context, p);
+                    favorites = Favorites.all(look.context);
+                    notifyDataSetChanged();
+                }
+            });
+            inner.setContentDescription(Words.of("Call ") + p.label());
             inner.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.dial(p.number); }

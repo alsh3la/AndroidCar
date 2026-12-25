@@ -49,12 +49,13 @@ public final class CallService extends Service implements BtLink.Listener {
         super.onCreate();
         running = this;
         UsbLog.begin(this);
+        Words.load(this);
         UsbLog.add("background work started");
         windows = (WindowManager) getSystemService(WINDOW_SERVICE);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT);
         startForeground(1, new Notification.Builder(this).setSmallIcon(R.drawable.icon)
-                .setContentTitle("Bluetooth+ is handling calls and music")
+                .setContentTitle(Words.of("Bluetooth+ is handling calls and music"))
                 .setPriority(Notification.PRIORITY_MIN).setContentIntent(open).build());
     }
 
@@ -97,6 +98,7 @@ public final class CallService extends Service implements BtLink.Listener {
         shownCall = bt.call();
         final Look look = new Look(this);
         LinearLayout box = look.row();
+        box.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         box.setPadding(look.px(28), look.px(16), look.px(20), look.px(16));
         box.setBackground(look.round(Look.PANEL, 18));
         LinearLayout words = look.column();
@@ -114,14 +116,14 @@ public final class CallService extends Service implements BtLink.Listener {
         });
         box.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         if (bt.call() == BtLink.INCOMING) {
-            TextView answer = look.button("Answer", Look.ANSWER);
+            TextView answer = look.button(Words.of("Answer"), Look.ANSWER);
             answer.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.answer(); }
             });
             box.addView(answer, look.at(Look.WRAP, look.px(76), 0, 16, 0));
         }
-        TextView end = look.button(bt.call() == BtLink.INCOMING ? "Decline" : "Hang up", Look.HANG_UP);
+        TextView end = look.button(bt.call() == BtLink.INCOMING ? Words.of("Decline") : Words.of("Hang up"), Look.HANG_UP);
         end.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.hangUp(); }
@@ -148,7 +150,7 @@ public final class CallService extends Service implements BtLink.Listener {
     private void write() {
         if (card == null) return;
         BtLink.Person p = bt.caller();
-        who.setText(p == null ? "Unknown caller" : p.label());
+        who.setText(p == null ? Words.of("Unknown caller") : p.label());
         state.setText(CallsPage.stateText(bt));
     }
 

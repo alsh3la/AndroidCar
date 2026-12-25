@@ -9,6 +9,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Plays the songs of the picked folder through the unit's normal sound. Main thread only. */
@@ -28,6 +29,9 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     private final Context context;
     private final AudioManager audio;
     private final List<Listener> listeners = new ArrayList<Listener>();
+    private boolean shuffle, repeatOne;
+    /** The songs in the order of the list, for when shuffle is turned off. */
+    private List<SongLibrary.Song> ordered = new ArrayList<SongLibrary.Song>();
     private List<SongLibrary.Song> queue = new ArrayList<SongLibrary.Song>();
     private int at = -1, failures;
     private MediaPlayer player;
@@ -40,6 +44,8 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     private SongPlayer(Context c) {
         context = c;
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        shuffle = c.getSharedPreferences("songs", Context.MODE_PRIVATE).getBoolean("shuffle", false);
+        repeatOne = c.getSharedPreferences("songs", Context.MODE_PRIVATE).getBoolean("repeatOne", false);
     }
 
     void add(Listener l) { if (!listeners.contains(l)) listeners.add(l); }
@@ -53,9 +59,35 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     long lengthMs() { return ready ? Math.max(0, player.getDuration()) : 0; }
 
     void play(List<SongLibrary.Song> songs, int index) {
-        queue = new ArrayList<SongLibrary.Song>(songs);
+        ordered = new ArrayList<SongLibrary.Song>(songs);
         failures = 0;
-        open(index);
+        open(arrange(ordered.get(index)));
+    }
+
+    /** Fills the queue in list order or mixed, and returns the place of the song in it. */
+    private int arrange(SongLibrary.Song now) {
+        queue = new ArrayList<SongLibrary.Song>(ordered);
+        if (!shuffle) return queue.indexOf(now);
+        Collections.shuffle(queue);
+        queue.remove(now);
+        queue.add(0, now);
+        return 0;
+    }
+
+    boolean shuffle() { return shuffle; }
+    boolean repeatOne() { return repeatOne; }
+
+    void setShuffle(boolean on) {
+        shuffle = on;
+        context.getSharedPreferences("songs", Context.MODE_PRIVATE).edit().putBoolean("shuffle", on).apply();
+        if (at >= 0) at = arrange(song());
+        changed();
+    }
+
+    void setRepeatOne(boolean on) {
+        repeatOne = on;
+        context.getSharedPreferences("songs", Context.MODE_PRIVATE).edit().putBoolean("repeatOne", on).apply();
+        changed();
     }
 
     void toggle() {
@@ -140,7 +172,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
             return;
         }
         wanted = false;
-        problem = song().file.isFile() ? "This song can't be played." : "The song isn't there. Is the USB stick in?";
+        problem = song().file.isFile() ? Words.of("This song can't be played.") : Words.of("The song isn't there. Is the USB stick in?");
         changed();
     }
 
@@ -153,7 +185,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
             bt.add(this);
         }
         if (bt.inCall()) {
-            problem = "Songs wait until the call ends.";
+            problem = Words.of("Songs wait until the call ends.");
             changed();
             return false;
         }
@@ -161,7 +193,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
         lastSource = bt.source();
         if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            problem = "Another app is using the sound.";
+            problem = Words.of("Another app is using the sound.");
             changed();
             return false;
         }
@@ -180,7 +212,9 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
 
     @Override
     public void onCompletion(MediaPlayer p) {
-        if (p == player && ready) skip(1);
+        if (p != player || !ready) return;
+        if (repeatOne) open(at);
+        else skip(1);
     }
 
     @Override

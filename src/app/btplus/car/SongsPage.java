@@ -1,19 +1,27 @@
 package app.btplus.car;
 
 import android.graphics.Bitmap;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
 import java.io.File;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** The Songs page: the songs of one folder with their covers, or the picker for that folder. */
 final class SongsPage {
@@ -27,7 +35,26 @@ final class SongsPage {
     private String shape;
     private int shownVersion = -1;
 
-    private TextView folderName, note, title, artist, elapsed, total, message;
+    private static final int ALL = 0, ARTISTS = 1, ALBUMS = 2;
+    private static final int ART = 222;
+
+    /** An artist or an album, with its songs in the order of the list. */
+    private static final class Group {
+        String name;
+        final List<SongLibrary.Song> songs = new ArrayList<SongLibrary.Song>();
+    }
+
+    private int mode = ALL;
+    /** The name of the artist or album that is open, or null for the whole list. */
+    private String group;
+    private String search = "";
+    private TextView[] chips;
+    private TextView back, again;
+    private List<Object> rows = new ArrayList<Object>();
+    private CoverSlot cover;
+    private IconButton shuffle, repeat;
+
+    private TextView note, title, artist, elapsed, total, message;
     private ListView list;
     private RowAdapter adapter;
     private List<SongLibrary.Song> songs = new ArrayList<SongLibrary.Song>();
@@ -36,9 +63,13 @@ final class SongsPage {
     private IconButton play;
     private LinearLayout panel;
     private SongLibrary.Song shownSong;
+    private final View background;
+    private final View.OnClickListener drive;
     private boolean shownPlaying;
 
-    SongsPage(Look look) {
+    SongsPage(Look look, View background, View.OnClickListener drive) {
+        this.background = background;
+        this.drive = drive;
         this.look = look;
         library = SongLibrary.get(look.context);
         player = SongPlayer.get(look.context);
@@ -79,10 +110,10 @@ final class SongsPage {
 
     private void buildEmpty() {
         LinearLayout c = look.column();
-        c.addView(look.text("Play songs from a USB stick", 36, Look.TEXT, true), look.wide(24));
-        c.addView(look.text("Pick a folder. Its songs show here with their covers, and Bluetooth songs use the same covers.",
+        c.addView(look.text(Words.of("Play songs from a USB stick"), 36, Look.TEXT, true), look.wide(24));
+        c.addView(look.text(Words.of("Pick a folder. Its songs show here with their covers, and Bluetooth songs use the same covers."),
                 24, Look.SOFT, false), look.wide(12));
-        TextView b = look.button("Choose a folder", true);
+        TextView b = look.button(Words.of("Choose a folder"), true);
         b.setOnClickListener(pick);
         c.addView(b, look.at(Look.WRAP, look.px(76), 28, 0, 0));
         root.addView(c, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
@@ -91,21 +122,80 @@ final class SongsPage {
     private void buildList() {
         LinearLayout left = look.column();
         LinearLayout top = look.row();
-        folderName = look.text("", 26, Look.TEXT, true);
-        Look.oneLine(folderName);
-        top.addView(folderName, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView again = look.button("Refresh", false);
+        String[] names = {"All", "Artists", "Albums"};
+        chips = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            final int which = i;
+            chips[i] = look.text(Words.of(names[i]), 20, Look.SOFT, true);
+            Look.center(chips[i]);
+            chips[i].setPadding(look.px(16), 0, look.px(16), 0);
+            chips[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mode = which;
+                    group = null;
+                    shownVersion = -1;
+                    update();
+                }
+            });
+            top.addView(chips[i], look.at(Look.WRAP, look.px(60), 0, 0, 6));
+        }
+        EditText find = new EditText(look.context);
+        find.setText(search);
+        find.setHint(Words.of("Search"));
+        find.setContentDescription(Words.of("Search songs"));
+        find.setTextColor(Look.TEXT);
+        find.setHintTextColor(Look.SOFT);
+        find.setTextSize(TypedValue.COMPLEX_UNIT_PX, look.px(20));
+        find.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        find.setBackground(look.round(Look.PANEL, 14));
+        find.setPadding(look.px(16), 0, look.px(16), 0);
+        find.setMaxLines(1);
+        find.setInputType(InputType.TYPE_CLASS_TEXT);
+        find.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        find.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+
+            @Override
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+
+            @Override
+            public void afterTextChanged(Editable e) {
+                search = e.toString();
+                shownVersion = -1;
+                updateList();
+            }
+        });
+        LinearLayout.LayoutParams f = new LinearLayout.LayoutParams(0, look.px(60), 1);
+        f.setMarginStart(look.px(6));
+        top.addView(find, f);
+        TextView change = look.button(Words.of("Folder"), false);
+        change.setPadding(look.px(18), 0, look.px(18), 0);
+        change.setOnClickListener(pick);
+        top.addView(change, look.at(Look.WRAP, look.px(60), 0, 10, 0));
+        left.addView(top, look.wide(0));
+
+        LinearLayout under = look.row();
+        back = look.button(Words.of("Back"), false);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                group = null;
+                shownVersion = -1;
+                update();
+            }
+        });
+        under.addView(back, look.at(Look.WRAP, look.px(56), 0, 0, 14));
+        note = look.text("", 20, Look.SOFT, false);
+        under.addView(note, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        again = look.button(Words.of("Refresh"), false);
         again.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { library.read(); }
         });
-        top.addView(again, look.at(Look.WRAP, look.px(64), 0, 12, 0));
-        TextView change = look.button("Change folder", false);
-        change.setOnClickListener(pick);
-        top.addView(change, look.at(Look.WRAP, look.px(64), 0, 12, 0));
-        left.addView(top, look.wide(0));
-        note = look.text("", 20, Look.SOFT, false);
-        left.addView(note, look.wide(8));
+        under.addView(again, look.at(Look.WRAP, look.px(56), 0, 14, 0));
+        left.addView(under, look.wide(8));
         list = new ListView(look.context);
         list.setDivider(null);
         list.setSelector(android.R.color.transparent);
@@ -117,47 +207,58 @@ final class SongsPage {
         panel = look.column();
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
         art = new ArtView(look.context);
-        panel.addView(art, look.at(look.px(236), look.px(236), 0, 0, 0));
+        art.tint(background);
+        art.setOnClickListener(drive);
+        art.setContentDescription(Words.of("Driving screen"));
+        cover = new CoverSlot(look.context, art, look.px(ART), look.accent);
+        panel.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 0));
         title = look.text("", 24, Look.TEXT, true);
         Look.oneLine(title);
-        title.setGravity(Gravity.CENTER);
+        Look.center(title);
         panel.addView(title, look.wide(10));
         artist = look.text("", 19, Look.SOFT, false);
         Look.oneLine(artist);
-        artist.setGravity(Gravity.CENTER);
+        Look.center(artist);
         panel.addView(artist, look.wide(2));
-        progress = new ProgressLine(look.context, Look.RAISED, look.accent);
-        // The line is thin, so its touch area is a taller box around it.
-        LinearLayout touch = look.row();
-        touch.setContentDescription("Place in the song");
-        touch.addView(progress, new LinearLayout.LayoutParams(Look.FILL, look.px(8)));
-        touch.setOnTouchListener(new View.OnTouchListener() {
+        progress = new ProgressLine(look.context, 0x40FFFFFF, look.accent, look.px(8));
+        progress.setContentDescription(Words.of("Place in the song"));
+        progress.setSeeker(new ProgressLine.Seeker() {
             @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_UP && v.getWidth() > 0) {
-                    float part = Math.max(0, Math.min(1, e.getX() / v.getWidth()));
-                    player.seek((long) (part * player.lengthMs()));
-                    tick();
-                }
-                return true;
+            public void onSeek(float part) {
+                player.seek((long) (part * player.lengthMs()));
+                tick();
             }
         });
-        panel.addView(touch, look.at(Look.FILL, look.px(34), 2, 0, 0));
+        panel.addView(progress, look.at(Look.FILL, look.px(40), 2, 0, 0));
         LinearLayout numbers = look.row();
+        numbers.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         elapsed = look.text("", 16, Look.SOFT, false);
         total = look.text("", 16, Look.SOFT, false);
-        total.setGravity(Gravity.END);
+        Look.end(total);
         numbers.addView(elapsed, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         numbers.addView(total, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         panel.addView(numbers, look.wide(0));
         LinearLayout keys = look.row();
+        keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        shuffle = new IconButton(look.context);
+        repeat = new IconButton(look.context);
+        shuffle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { player.setShuffle(!player.shuffle()); }
+        });
+        repeat.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { player.setRepeatOne(!player.repeatOne()); }
+        });
         IconButton previous = new IconButton(look.context), next = new IconButton(look.context);
-        previous.set(IconButton.PREVIOUS, "Previous file", Look.RAISED, Look.TEXT);
-        next.set(IconButton.NEXT, "Next file", Look.RAISED, Look.TEXT);
+        previous.set(IconButton.PREVIOUS, Words.of("Previous file"), Look.RAISED, Look.TEXT);
+        next.set(IconButton.NEXT, Words.of("Next file"), Look.RAISED, Look.TEXT);
         play = new IconButton(look.context);
-        keys.addView(previous, look.at(look.px(72), look.px(72), 0, 0, 16));
-        keys.addView(play, look.at(look.px(86), look.px(86), 0, 0, 16));
-        keys.addView(next, look.at(look.px(72), look.px(72), 0, 0, 0));
+        keys.addView(shuffle, look.at(look.px(56), look.px(56), 0, 0, 7));
+        keys.addView(previous, look.at(look.px(66), look.px(66), 0, 0, 7));
+        keys.addView(play, look.at(look.px(82), look.px(82), 0, 0, 7));
+        keys.addView(next, look.at(look.px(66), look.px(66), 0, 0, 7));
+        keys.addView(repeat, look.at(look.px(56), look.px(56), 0, 0, 0));
         previous.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { player.previous(); }
@@ -174,7 +275,7 @@ final class SongsPage {
         k.topMargin = look.px(4);
         panel.addView(keys, k);
         message = look.text("", 18, look.accent, false);
-        root.addView(panel, look.at(look.px(300), Look.FILL, 0, 36, 0));
+        root.addView(panel, look.at(look.px(356), Look.FILL, 0, 28, 0));
         left.addView(message, look.wide(6));
     }
 
@@ -184,32 +285,71 @@ final class SongsPage {
         if (shownVersion != library.version()) {
             shownVersion = library.version();
             songs = library.songs();
-            String name = library.folder().getName();
-            for (File d : SongLibrary.drives(look.context)) {
-                if (d.equals(library.folder())) name = SongLibrary.driveName(d);
+            fill();
+            for (int i = 0; i < 3; i++) {
+                chips[i].setTextColor(i == mode ? Look.ON_ACCENT : Look.SOFT);
+                chips[i].setBackground(look.round(i == mode ? look.accent : Look.PANEL, 30));
             }
-            folderName.setText(name);
-            Look.put(note, songs.isEmpty() ? library.scanning() ? "Looking for songs…"
-                    : !library.found() ? "This folder can't be read. Is the USB stick in? Tap Refresh once it is."
-                    : "No songs in this folder." : songs.size() + (songs.size() == 1 ? " song" : " songs"));
+            back.setVisibility(group == null ? View.GONE : View.VISIBLE);
+            note.setText(songs.isEmpty() ? library.scanning() ? Words.of("Looking for songs…")
+                    : !library.found() ? Words.of("This folder can't be read. Is the USB stick in? Tap Refresh once it is.")
+                    : Words.of("No songs in this folder.") : rows.isEmpty() ? Words.of("Nothing matches.")
+                    : group != null ? group : library.folder().getName() + "    " + count(songs.size()));
             adapter.notifyDataSetChanged();
         } else if (moved) {
             adapter.notifyDataSetChanged();
         }
         panel.setVisibility(s == null ? View.GONE : View.VISIBLE);
         Look.put(message, player.problem());
+        boolean trouble = songs.isEmpty() && !library.scanning() || player.problem() != null;
+        again.setVisibility(trouble ? View.VISIBLE : View.GONE);
         shownPlaying = player.playing();
         if (s == null) return;
         title.setText(s.title);
         Look.put(artist, s.artist);
         play.set(player.playing() ? IconButton.PAUSE : IconButton.PLAY,
-                player.playing() ? "Pause file" : "Play file", look.accent, Look.ON_ACCENT);
-        if (s != shownSong) {
-            shownSong = s;
-            art.setSong(s.title + s.artist, look.accent);
-            show(art, s, look.px(236), true);
-        }
+                player.playing() ? Words.of("Pause file") : Words.of("Play file"), look.accent, Look.ON_ACCENT);
+        shownSong = s;
+        shuffle.set(IconButton.SHUFFLE, Words.of(player.shuffle() ? "Shuffle is on" : "Shuffle is off"),
+                player.shuffle() ? look.accent : 0x33FFFFFF, player.shuffle() ? Look.ON_ACCENT : Look.TEXT);
+        repeat.set(player.repeatOne() ? IconButton.REPEAT_ONE : IconButton.REPEAT,
+                Words.of(player.repeatOne() ? "Repeats this song" : "Repeats the list"),
+                player.repeatOne() ? look.accent : 0x33FFFFFF, player.repeatOne() ? Look.ON_ACCENT : Look.TEXT);
+        cover.show(s.title, s.artist, s);
         tick();
+    }
+
+    private static String count(int n) { return n + Words.of(n == 1 ? " song" : " songs"); }
+
+    /** Works out the rows: songs, or artists or albums until one of them is open. */
+    private void fill() {
+        rows = new ArrayList<Object>();
+        String words = SongLibrary.letters(search);
+        Map<String, Group> groups = new TreeMap<String, Group>(Collator.getInstance());
+        for (SongLibrary.Song s : songs) {
+            if (!words.isEmpty() && !s.words().contains(words)) continue;
+            String name = mode == ARTISTS ? s.artist : s.album;
+            if (name == null) name = Words.of(mode == ARTISTS ? "Unknown artist" : "Unknown album");
+            if (mode == ALL || name.equals(group)) {
+                rows.add(s);
+            } else if (group == null) {
+                Group g = groups.get(name);
+                if (g == null) {
+                    g = new Group();
+                    g.name = name;
+                    groups.put(name, g);
+                }
+                g.songs.add(s);
+            }
+        }
+        rows.addAll(groups.values());
+    }
+
+    /** The songs of a row's list, to play on from there. */
+    private void playFrom(SongLibrary.Song s) {
+        List<SongLibrary.Song> queue = new ArrayList<SongLibrary.Song>();
+        for (Object o : rows) if (o instanceof SongLibrary.Song) queue.add((SongLibrary.Song) o);
+        player.play(queue, queue.indexOf(s));
     }
 
     /** Puts a song's cover on a view, unless the view has moved on to another song by then. */
@@ -225,10 +365,10 @@ final class SongsPage {
 
     private final class RowAdapter extends BaseAdapter {
         @Override
-        public int getCount() { return songs.size(); }
+        public int getCount() { return rows.size(); }
 
         @Override
-        public Object getItem(int i) { return songs.get(i); }
+        public Object getItem(int i) { return rows.get(i); }
 
         @Override
         public long getItemId(int i) { return i; }
@@ -253,21 +393,31 @@ final class SongsPage {
                 frame.setPadding(0, 0, 0, look.px(8));
                 frame.addView(r, look.wide(0));
             }
-            SongLibrary.Song s = songs.get(i);
+            final Object item = rows.get(i);
+            final Group g = item instanceof Group ? (Group) item : null;
+            final SongLibrary.Song s = g == null ? (SongLibrary.Song) item : g.songs.get(0);
             LinearLayout r = (LinearLayout) frame.getChildAt(0), words = (LinearLayout) r.getChildAt(1);
             ArtView small = (ArtView) r.getChildAt(0);
             TextView name = (TextView) words.getChildAt(0);
-            name.setText(s.title);
-            name.setTextColor(s == player.song() ? look.accent : Look.TEXT);
-            Look.put((TextView) words.getChildAt(1), s.artist);
+            name.setText(g == null ? s.title : g.name);
+            name.setTextColor(g == null && s == player.song() ? look.accent : Look.TEXT);
+            Look.put((TextView) words.getChildAt(1), g == null ? s.artist : count(g.songs.size()));
             if (small.getTag() != s) {
                 small.setSong(s.title + s.artist, look.accent);
                 show(small, s, look.px(72), false);
             }
-            r.setContentDescription("Play " + s.title);
+            r.setContentDescription(g == null ? Words.of("Play ") + s.title : g.name);
             r.setOnClickListener(new View.OnClickListener() {
                 @Override
-                public void onClick(View v) { player.play(songs, i); }
+                public void onClick(View v) {
+                    if (g == null) {
+                        playFrom(s);
+                        return;
+                    }
+                    group = g.name;
+                    shownVersion = -1;
+                    update();
+                }
             });
             return frame;
         }
@@ -293,19 +443,19 @@ final class SongsPage {
         final List<File> drives = SongLibrary.drives(look.context);
         LinearLayout c = look.column();
         LinearLayout top = look.row();
-        TextView where = look.text(looking == null ? "Choose a drive"
+        TextView where = look.text(looking == null ? Words.of("Choose a drive")
                 : drives.contains(looking) ? SongLibrary.driveName(looking) : looking.getName(), 26, Look.TEXT, true);
         Look.oneLine(where);
         top.addView(where, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         if (looking != null) {
-            TextView up = look.button("Back", false);
+            TextView up = look.button(Words.of("Back"), false);
             up.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { look(drives.contains(looking) ? null : looking.getParentFile()); }
             });
             top.addView(up, look.at(Look.WRAP, look.px(64), 0, 12, 0));
         }
-        TextView cancel = look.button("Cancel", false);
+        TextView cancel = look.button(Words.of("Cancel"), false);
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -315,7 +465,7 @@ final class SongsPage {
         });
         top.addView(cancel, look.at(Look.WRAP, look.px(64), 0, 12, 0));
         if (looking != null) {
-            TextView use = look.button("Use this folder", true);
+            TextView use = look.button(Words.of("Use this folder"), true);
             use.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -339,9 +489,9 @@ final class SongsPage {
             }
             Collections.sort(folders);
         }
-        c.addView(look.text(looking == null ? drives.isEmpty() ? "No drive can be read. Plug in a USB stick and try again."
-                        : "Your USB stick shows here when it is plugged in."
-                : here + (here == 1 ? " song" : " songs") + " here. Folders inside are included too.", 20, Look.SOFT, false), look.wide(8));
+        c.addView(look.text(looking == null ? drives.isEmpty() ? Words.of("No drive can be read. Plug in a USB stick and try again.")
+                        : Words.of("Your USB stick shows here when it is plugged in.")
+                : count(here) + Words.of(" here. Folders inside are included too."), 20, Look.SOFT, false), look.wide(8));
         LinearLayout rows = look.column();
         for (final File f : folders) {
             TextView t = look.text(looking == null ? SongLibrary.driveName(f) : f.getName(), 24, Look.TEXT, false);

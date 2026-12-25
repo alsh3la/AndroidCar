@@ -66,8 +66,20 @@ final class Look {
         t.setText(words);
         t.setTextColor(color);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * unit);
+        // Follows the screen, not the first letter, so Arabic and English names line up.
+        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         if (strong) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
+    }
+
+    static void center(TextView t) {
+        t.setGravity(Gravity.CENTER);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+    }
+
+    static void end(TextView t) {
+        t.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
     }
 
     static void oneLine(TextView t) {
@@ -78,7 +90,7 @@ final class Look {
 
     TextView button(String words, boolean main) {
         TextView t = text(words, 22, main ? ON_ACCENT : TEXT, true);
-        t.setGravity(Gravity.CENTER);
+        center(t);
         t.setPadding(px(28), 0, px(28), 0);
         t.setBackground(round(main ? accent : RAISED, 14));
         return t;
@@ -96,9 +108,12 @@ final class Look {
         t.setVisibility(TextUtils.isEmpty(words) ? View.GONE : View.VISIBLE);
     }
 
-    LinearLayout.LayoutParams at(int w, int h, float top, float left, float right) {
+    /** Start and end are left and right in English, and the other way round in Arabic. */
+    LinearLayout.LayoutParams at(int w, int h, float top, float start, float end) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
-        p.setMargins(px(left), px(top), px(right), 0);
+        p.topMargin = px(top);
+        p.setMarginStart(px(start));
+        p.setMarginEnd(px(end));
         return p;
     }
 

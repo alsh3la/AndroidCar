@@ -79,6 +79,10 @@ final class Covers {
     /** The cover of a song that plays over Bluetooth, from the matching file or online. */
     static void ofPlaying(Context c, String title, String artist, int size, Listener l) {
         SongLibrary.Song s = SongLibrary.get(c).match(title, artist);
+        if (s == null && BtLink.get().demo()) {
+            l.onCover(DemoChannel.cover(title, size));
+            return;
+        }
         find(c, s == null ? null : s.file, title, artist, size, true, l);
     }
 

@@ -1,13 +1,24 @@
 package app.btplus.car;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.SystemClock;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Plays the module's part with made-up phones and songs, to try the app on a phone or a
- * simulator. Used only when the person turns it on.
+ * simulator. Once a folder is picked on the Songs page, its songs play as if they came from the
+ * phone. Used only when the person turns it on.
  */
-final class DemoChannel implements Channel {
+final class DemoChannel implements Channel, MediaPlayer.OnCompletionListener {
     /** Has the same two fields as Topway's own reply object. */
     public static final class Reply {
         public final Object obj3, obj4;
@@ -37,6 +48,90 @@ final class DemoChannel implements Channel {
     private int song;
     private boolean playing;
     private long position = 42000, since;
+    /** The person's own songs, which replace the made-up ones. Set on the main thread. */
+    private volatile List<SongLibrary.Song> files = new ArrayList<SongLibrary.Song>();
+    private MediaPlayer player;
+    private boolean pausedByCall;
+    private volatile boolean closed;
+
+    void setFiles(List<SongLibrary.Song> songs) { files = new ArrayList<SongLibrary.Song>(songs); }
+
+    /** Ends the sound. Called on the worker, like every command. */
+    void close() {
+        closed = true;
+        release();
+    }
+
+    private void release() {
+        if (player != null) player.release();
+        player = null;
+    }
+
+    private boolean real() { return !files.isEmpty(); }
+
+    /** Opens the current file. Files that can't be played are skipped. */
+    private void load() {
+        release();
+        for (int tries = 0; tries < Math.min(5, files.size()) && !closed; tries++) {
+            song %= files.size();
+            player = new MediaPlayer();
+            try {
+                player.setDataSource(files.get(song).file.getPath());
+                player.prepare();
+                player.setOnCompletionListener(this);
+                return;
+            } catch (Exception broken) {
+                release();
+                song++;
+            }
+        }
+    }
+
+    private void play(boolean on) {
+        position = position();
+        since = SystemClock.elapsedRealtime();
+        playing = on;
+        if (!real()) return;
+        if (player == null) load();
+        if (player == null) playing = false;
+        else if (on) player.start();
+        else if (player.isPlaying()) player.pause();
+    }
+
+    private void skip(int by) {
+        int count = real() ? files.size() : SONGS.length;
+        song = (song % count + by + count) % count;
+        position = 0;
+        since = SystemClock.elapsedRealtime();
+        release();
+        play(true);
+        music();
+    }
+
+    @Override
+    public void onCompletion(MediaPlayer p) {
+        if (p == player) skip(1);
+    }
+
+    private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** A made-up cover for a made-up song. */
+    static Bitmap cover(String title, int size) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float hue = (title.hashCode() & 0x7fffffff) % 360, s = size;
+        paint.setShader(new LinearGradient(0, 0, 0, s, Color.HSVToColor(new float[]{hue, 0.75f, 0.55f}),
+                Color.HSVToColor(new float[]{(hue + 45) % 360, 0.6f, 0.95f}), Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, s, s, paint);
+        paint.setShader(null);
+        paint.setColor(0xFFFFF1CF);
+        c.drawCircle(s * 0.66f, s * 0.42f, s * 0.16f, paint);
+        for (int i = 0; i < 4; i++) {
+            paint.setColor(Color.HSVToColor(new float[]{(hue + 330) % 360, 0.7f, 0.42f - i * 0.09f}));
+            c.drawOval(-s * 0.3f + i * s * 0.18f, s * (0.58f + i * 0.09f), s * (1.0f + i * 0.14f), s * 1.6f, paint);
+        }
+        return b;
+    }
 
     @Override
     public String open(Handler replies) {
@@ -57,14 +152,17 @@ final class DemoChannel implements Channel {
                 break;
             case 6:
                 phone = null;
-                playing = false;
+                play(false);
                 reply(200, 7, 0, 0, null, null);
                 break;
             case 8:
                 reply(0, 9, phone == null ? 1 : 3, 0, null, null);
                 break;
             case 10:
-                if (first == 1) reply(300, 11, 2, 0, null, null);
+                if (first == 1) {
+                    holdForCall();
+                    reply(300, 11, 2, 0, null, null);
+                }
                 else if (first == 0 || first == 2) endCall();
                 break;
             case 22:
@@ -84,16 +182,12 @@ final class DemoChannel implements Channel {
                 break;
             case 20:
                 if (phone == null) break;
-                position = position();
-                if (first == 0) {
-                    playing = !playing;
+                if (first >= 2) {
+                    skip(first == 2 ? 1 : -1);
                 } else {
-                    song = (song + (first == 2 ? 1 : SONGS.length - 1)) % SONGS.length;
-                    position = 0;
-                    playing = true;
+                    play(first == 0 && !playing);
+                    music();
                 }
-                since = SystemClock.elapsedRealtime();
-                music();
                 break;
             case 28:
                 if (first == 255) {
@@ -125,6 +219,7 @@ final class DemoChannel implements Channel {
             String[] who = {text, null};
             for (String[] p : PEOPLE) if (p[0].equals(text)) who = p;
             if (INCOMING.equals(text)) who = PEOPLE[0];
+            holdForCall();
             reply(0, 11, INCOMING.equals(text) ? 1 : 4, 0, who[0], who[1]);
             if (!INCOMING.equals(text)) reply(2500, 11, 2, 0, who[0], who[1]);
         } else {
@@ -139,9 +234,21 @@ final class DemoChannel implements Channel {
     @Override
     public int ask(int command) { return 0; }
 
+    /** A phone pauses its music by itself during a call. */
+    private void holdForCall() {
+        if (!playing) return;
+        pausedByCall = true;
+        play(false);
+        music();
+    }
+
     private void endCall() {
         out.removeMessages(11);
         reply(0, 11, 0, 0, null, null);
+        if (!pausedByCall) return;
+        pausedByCall = false;
+        play(true);
+        music();
     }
 
     private void join(String[] p) {
@@ -150,11 +257,22 @@ final class DemoChannel implements Channel {
     }
 
     private long position() {
+        if (real()) return player == null ? 0 : player.getCurrentPosition();
         long p = position + (playing ? SystemClock.elapsedRealtime() - since : 0);
         return Math.min(p, Long.parseLong(SONGS[song][2]));
     }
 
     private void music() {
+        if (real()) {
+            if (player == null) load();
+            if (player == null) return;
+            SongLibrary.Song f = files.get(song);
+            reply(0, 55, 0, 0, f.title, (f.artist == null ? "" : f.artist) + "-#" + (f.album == null ? "" : f.album));
+            reply(0, 71, (int) position(), player.getDuration(), null, null);
+            reply(0, 21, playing ? 1 : 0, 0, null, null);
+            return;
+        }
+        song %= SONGS.length;
         String[] s = SONGS[song];
         reply(0, 55, 0, 0, s[0], s[1]);
         reply(0, 71, (int) position(), Integer.parseInt(s[2]), null, null);

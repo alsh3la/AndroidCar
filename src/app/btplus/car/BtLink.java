@@ -63,7 +63,7 @@ final class BtLink {
             this.place = place;
         }
 
-        String label() { return name == null ? "Unnamed phone" : name; }
+        String label() { return name == null ? Words.of("Unnamed phone") : name; }
     }
 
     static final class Person {
@@ -98,8 +98,20 @@ final class BtLink {
 
     /** Swaps the real module for the demo, or back. Listeners must be added again. */
     static BtLink setDemo(boolean on) {
+        final BtLink old = instance;
+        if (old != null && old.demo()) {
+            old.worker.post(new Runnable() {
+                @Override
+                public void run() { ((DemoChannel) old.channel).close(); }
+            });
+        }
         instance = new BtLink(on ? new DemoChannel() : new TopwayChannel());
         return instance;
+    }
+
+    /** Lets the demo play the person's own songs. */
+    void setDemoFiles(List<SongLibrary.Song> songs) {
+        if (demo()) ((DemoChannel) channel).setFiles(songs);
     }
 
     boolean demo() { return channel instanceof DemoChannel; }
@@ -388,8 +400,8 @@ final class BtLink {
         @Override
         public void run() {
             if (connecting == null) return;
-            notice = "Couldn't connect to " + connecting.label()
-                    + ". Check that its Bluetooth is on, then try again.";
+            notice = Words.of("Couldn't connect to ") + connecting.label()
+                    + Words.of(". Check that its Bluetooth is on, then try again.");
             connecting = null;
             changed();
         }
