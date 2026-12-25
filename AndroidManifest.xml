@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.btplus.car"
-    android:versionCode="14"
-    android:versionName="0.14">
+    android:versionCode="15"
+    android:versionName="0.15">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="22" />
 
@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- The speed on the driving screen, from this unit's own GPS. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Looks for the phone's hotspot when the car starts, if that is turned on in Setup. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- Lets Android offer this app under "Select mock location app": the phone can be this unit's GPS. -->
     <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
@@ -49,6 +56,8 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <service android:name=".PhoneGps$Work" android:exported="false" />
+        <service android:name=".MusicBar" android:exported="false" />
+        <service android:name=".AutoStart" android:exported="false" />
         <service android:name=".SongService" android:exported="false" />
         <service android:name=".CallService" android:exported="false" />
         <receiver android:name=".Widget">

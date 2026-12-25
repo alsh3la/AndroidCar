@@ -41,6 +41,8 @@ final class IdleScreen {
     private FrameLayout cover;
     private TextView time, song;
     private Clip clip;
+    /** The clip before, whose last picture stays until the next one has something to show. */
+    private Clip held;
     private List<File> videos = new ArrayList<File>();
     /** The place of the video that shows, or of the last one. */
     private int at = -1;
@@ -169,6 +171,7 @@ final class IdleScreen {
         if (!showing()) return;
         if (clip != null) clip.end();
         clip = null;
+        dropHeld();
         screen.removeView(cover);
         cover = null;
     }
@@ -182,9 +185,20 @@ final class IdleScreen {
         } else {
             at = ((at + step) % n + n) % n;
         }
-        if (clip != null) clip.end();
+        if (clip != null && clip.shown) {
+            dropHeld();
+            held = clip;
+            held.release();
+        } else if (clip != null) {
+            clip.end();
+        }
         clip = new Clip(videos.get(at));
         UsbLog.add("idle video " + (at + 1) + " of " + n);
+    }
+
+    private void dropHeld() {
+        if (held != null) held.end();
+        held = null;
     }
 
     private void fail(String why) {
@@ -203,7 +217,7 @@ final class IdleScreen {
         private final TextureView picture;
         private MediaPlayer player;
         private Surface surface;
-        private boolean started, moved;
+        private boolean started, moved, shown;
         private int age, still, last;
 
         Clip(File file) {
@@ -280,6 +294,8 @@ final class IdleScreen {
         public void onPrepared(MediaPlayer p) {
             if (p != player) return;
             fit(p.getVideoWidth(), p.getVideoHeight());
+            // A single video goes round by itself, without a new start.
+            p.setLooping(videos.size() == 1);
             p.start();
             started = true;
         }
@@ -319,6 +335,14 @@ final class IdleScreen {
         }
 
         @Override
-        public void onSurfaceTextureUpdated(SurfaceTexture s) {}
+        public void onSurfaceTextureUpdated(SurfaceTexture s) {
+            if (shown || clip != this || cover == null) return;
+            shown = true;
+            // This comes while the screen is being drawn, when no view may be taken away.
+            cover.post(new Runnable() {
+                @Override
+                public void run() { if (clip == Clip.this) dropHeld(); }
+            });
+        }
     }
 }

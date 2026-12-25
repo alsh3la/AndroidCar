@@ -1,4 +1,4 @@
-14
-0.14
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.14.apk
-New Map page: start directions in your map app, and use your iPhone as this unit's GPS.
+15
+0.15
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.15.apk
+New look, floating music controls over maps, your speed, automatic start, and no black flash between idle videos.

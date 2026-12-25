@@ -133,7 +133,7 @@ final class Places {
     static boolean open(Context c) {
         MapApp a = mapApp(c);
         Intent i = a == null ? null : c.getPackageManager().getLaunchIntentForPackage(a.id);
-        return i != null && start(c, i);
+        return i != null && start(c, i) && overMap(c);
     }
 
     /** Shows the way in the map app, or on Google's web page without one. Returns false when nothing can. */
@@ -143,7 +143,7 @@ final class Places {
         String to = Uri.encode(p.to);
         if (a != null && start(c, new Intent(Intent.ACTION_VIEW, Uri.parse(link(a.id, p.to))).setPackage(a.id))) {
             UsbLog.add("navigation asked from " + a.id);
-            return true;
+            return overMap(c);
         }
         UsbLog.add("navigation asked without a map app");
         return start(c, new Intent(Intent.ACTION_VIEW,
@@ -157,6 +157,11 @@ final class Places {
         if (app.equals(GOOGLE)) return "google.navigation:q=" + Uri.encode(to);
         if (app.equals(WAZE)) return "https://waze.com/ul?navigate=yes&" + (point ? "ll=" : "q=") + Uri.encode(to);
         return "geo:" + (point ? to : "0,0") + "?q=" + Uri.encode(to);
+    }
+
+    private static boolean overMap(Context c) {
+        MusicBar.mapOpened(c);
+        return true;
     }
 
     private static boolean start(Context c, Intent i) {

@@ -119,6 +119,43 @@ final class Look {
         return new RippleDrawable(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), d, d);
     }
 
+    /** A see-through panel that takes on the color of whatever is behind it. */
+    RippleDrawable card(float radius) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2EFFFFFF, 0x14FFFFFF});
+        d.setCornerRadius(radius * corners * unit);
+        d.setStroke(Math.max(1, px(1)), 0x1AFFFFFF);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(radius * corners * unit);
+        return new RippleDrawable(ColorStateList.valueOf(0x3CFFFFFF), d, mask);
+    }
+
+    /** Puts a sign before the words of a button. */
+    TextView sign(TextView t, int sign, float size) {
+        t.setCompoundDrawablesRelativeWithIntrinsicBounds(SignIcon.alone(sign, t.getCurrentTextColor(), px(size)), null, null, null);
+        t.setCompoundDrawablePadding(px(10));
+        return t;
+    }
+
+    /** One line of a list of settings: words with a note under them, and the control at the end. */
+    LinearLayout setting(String title, TextView note, View... controls) {
+        LinearLayout r = row(), words = column();
+        words.addView(text(title, 24, TEXT, true), wide(0));
+        if (note != null) words.addView(note, wide(2));
+        r.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
+        r.setMinimumHeight(px(64));
+        if (controls.length == 1 && controls[0] instanceof Toggle) {
+            // The whole line is easier to hit than the switch alone.
+            final View only = controls[0];
+            r.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { only.performClick(); }
+            });
+        }
+        for (View v : controls) r.addView(v, v instanceof Toggle ? at(px(86), px(60), 0, 16, 0) : at(WRAP, px(60), 0, 12, 0));
+        return r;
+    }
+
     static void put(TextView t, String words) {
         t.setText(words);
         t.setVisibility(TextUtils.isEmpty(words) ? View.GONE : View.VISIBLE);

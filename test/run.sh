@@ -20,5 +20,5 @@ cp -r "$OUT/all" "$OUT/sim" && rm -rf "$OUT/sim/android/tw"
 run() { java -Drobolectric.offline=true -Drobolectric.dependency.dir="$SDK" -cp "$OUT/$1:$CP" "${@:2}" 2>&1 | grep -E ' ok=|Error|UiTest.java'; }
 run all t.One calls normal & run all t.One alone names log & run all t.One android81 unreachable &
 run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run all t.One stickReady lyricFiles & run all t.One home & run all t.One keys idle &
-run all t.One link grim phoneSongs map & run sim t.Two sim &
+run all t.One link grim phoneSongs map & run sim t.Two sim & run all t.One speed bar autoStart mapLinks &
 wait

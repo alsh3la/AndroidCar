@@ -31,6 +31,7 @@ final class CallsPage {
     private String shape;
     private int shownLists = -1;
 
+    private Avatar face;
     private TextView number, callButton, listNote, loadButton, who, state;
     private List<Object> rows = new ArrayList<Object>();
     private RowAdapter adapter;
@@ -73,65 +74,77 @@ final class CallsPage {
         if (!bt.inCall() || who == null) return;
         BtLink.Person p = bt.caller();
         who.setText(p == null ? Words.of("Unknown caller") : p.label());
+        face.show(p == null ? null : p.name);
         state.setText((p == null || p.name == null || p.number == null ? "" : p.number + "    ") + stateText(bt));
     }
 
     // ---- During a call -------------------------------------------------------------------
 
     private void buildCall() {
-        boolean incoming = bt.call() == BtLink.INCOMING;
+        boolean incoming = bt.call() == BtLink.INCOMING, active = bt.call() == BtLink.ACTIVE;
         LinearLayout side = look.column();
-        side.setGravity(Gravity.CENTER_VERTICAL);
-        who = look.text("", 46, Look.TEXT, true);
-        who.setMaxLines(2);
-        side.addView(who, look.wide(0));
-        state = look.text("", 26, Look.SOFT, false);
-        side.addView(state, look.wide(8));
+        side.setGravity(Gravity.CENTER);
+        face = new Avatar(look.context);
+        int size = look.px(bt.secondCaller() != null ? 84 : 132);
+        side.addView(face, new LinearLayout.LayoutParams(size, size));
+        who = look.text("", 42, Look.TEXT, true);
+        who.setMaxLines(bt.secondCaller() != null ? 1 : 2);
+        who.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        Look.center(who);
+        side.addView(who, look.wide(14));
+        state = look.text("", 24, Look.SOFT, false);
+        Look.center(state);
+        side.addView(state, look.wide(4));
 
-        LinearLayout main = look.row();
-        if (incoming) {
-            TextView answer = look.button(Words.of("Answer"), Look.ANSWER);
-            answer.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) { bt.answer(); }
-            });
-            main.addView(answer, look.at(look.px(200), look.px(96), 0, 0, 20));
-        }
-        TextView end = look.button(incoming ? Words.of("Decline") : Words.of("Hang up"), Look.HANG_UP);
-        end.setOnClickListener(new View.OnClickListener() {
+        LinearLayout keys = look.row();
+        keys.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        View.OnClickListener end = new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.hangUp(); }
-        });
-        main.addView(end, look.at(look.px(200), look.px(96), 0, 0, 0));
-        side.addView(main, look.wide(28));
-
-        if (!incoming) {
-            LinearLayout more = look.row();
-            TextView sound = look.button(Words.of("Car / phone sound"), false);
-            sound.setOnClickListener(new View.OnClickListener() {
+        };
+        if (incoming) {
+            keys.addView(callKey(Signs.HANG_UP, "Decline", Look.HANG_UP, Look.ON_ACCENT, 116, end), callKeyPlace(210));
+            keys.addView(callKey(Signs.PHONE, "Answer", Look.ANSWER, Look.ON_ACCENT, 116, new View.OnClickListener() {
                 @Override
-                public void onClick(View v) { bt.moveCallSound(); }
-            });
-            more.addView(sound, look.at(Look.WRAP, look.px(72), 0, 0, 12));
-            TextView mute = look.button(Words.of("Mute"), false);
-            mute.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { bt.answer(); }
+            }), callKeyPlace(210));
+        } else {
+            keys.addView(callKey(Signs.MUTE, "Mute", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { bt.mute(); }
-            });
-            more.addView(mute, look.at(Look.WRAP, look.px(72), 0, 0, 0));
-            side.addView(more, look.wide(16));
+            }), callKeyPlace(150));
+            keys.addView(callKey(Signs.HANG_UP, "Hang up", Look.HANG_UP, Look.ON_ACCENT, 104, end), callKeyPlace(150));
+            keys.addView(callKey(Signs.SOUND, "Car / phone sound", Look.RAISED, Look.TEXT, 88, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { bt.moveCallSound(); }
+            }), callKeyPlace(150));
         }
-        if (bt.secondCaller() != null) side.addView(second(), look.wide(20));
+        side.addView(keys, look.wide(bt.secondCaller() != null ? 14 : 26));
+        if (bt.secondCaller() != null) side.addView(second(), look.wide(16));
         root.addView(side, new LinearLayout.LayoutParams(0, Look.FILL, 1));
-        if (bt.call() == BtLink.ACTIVE) {
-            root.addView(keypad(true), look.at(look.px(330), Look.WRAP, 0, 32, 0));
-        }
+        if (active) root.addView(keypad(true), look.at(look.px(330), Look.WRAP, 0, 32, 0));
     }
+
+    /** A round button with its name under it. */
+    private View callKey(int sign, String name, int circle, int color, float size, View.OnClickListener l) {
+        LinearLayout c = look.column();
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        IconButton b = new IconButton(look.context, sign, Words.of(name), circle, color);
+        b.setOnClickListener(l);
+        c.addView(b, new LinearLayout.LayoutParams(look.px(size), look.px(size)));
+        TextView t = look.text(Words.of(name), 18, Look.SOFT, false);
+        Look.center(t);
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        c.addView(t, look.wide(8));
+        return c;
+    }
+
+    private LinearLayout.LayoutParams callKeyPlace(float width) { return look.at(look.px(width), Look.WRAP, 0, 0, 0); }
 
     private View second() {
         LinearLayout r = look.row();
         r.setPadding(look.px(20), look.px(10), look.px(10), look.px(10));
-        r.setBackground(look.round(Look.PANEL, 14));
+        r.setBackground(look.card(18));
         TextView t = look.text(Words.of("Also calling: ") + bt.secondCaller().label(), 22, Look.TEXT, false);
         Look.oneLine(t);
         r.addView(t, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
@@ -159,7 +172,7 @@ final class CallsPage {
         number = look.text("", 32, Look.TEXT, true);
         Look.oneLine(number);
         line.addView(number, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView delete = look.button(Words.of("Delete"), false);
+        IconButton delete = new IconButton(look.context, Signs.DELETE, Words.of("Delete"), 0, Look.SOFT);
         delete.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -173,15 +186,18 @@ final class CallsPage {
                 return true;
             }
         });
-        line.addView(delete, look.at(Look.WRAP, look.px(60), 0, 8, 0));
+        line.addView(delete, look.at(look.px(60), look.px(60), 0, 8, 0));
         left.addView(line, look.wide(0));
         left.addView(keypad(false), look.wide(10));
         callButton = look.button(Words.of("Call"), Look.ANSWER);
+        look.sign(callButton, Signs.PHONE, 28);
+        // A sign sticks to the edge of its button, so the button is only as wide as its words.
         callButton.setContentDescription(Words.of("Call this number"));
         callButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.dial(typed); }
         });
+        callButton.setPadding(look.px(104), 0, look.px(104), 0);
         left.addView(callButton, look.at(Look.FILL, look.px(72), 10, 0, 0));
         type(typed);
         root.addView(left, look.at(look.px(330), Look.FILL, 0, 0, 40));
@@ -233,11 +249,18 @@ final class CallsPage {
                 break;
             }
             final BtLink.Person who = favorites.get(i);
-            TextView t = look.text(who.label(), 28, Look.TEXT, true);
-            Look.center(t);
-            t.setMaxLines(2);
-            t.setPadding(look.px(14), 0, look.px(14), 0);
-            t.setBackground(look.round(Look.RAISED, 18));
+            LinearLayout t = look.row();
+            t.setPadding(look.px(16), 0, look.px(16), 0);
+            t.setBackground(look.card(18));
+            Avatar face = new Avatar(look.context);
+            face.show(who.name);
+            t.addView(face, new LinearLayout.LayoutParams(look.px(68), look.px(68)));
+            TextView name = look.text(who.label(), 24, Look.TEXT, true);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams n = new LinearLayout.LayoutParams(0, Look.WRAP, 1);
+            n.setMarginStart(look.px(14));
+            t.addView(name, n);
             t.setContentDescription(Words.of("Call ") + who.label());
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -378,9 +401,10 @@ final class CallsPage {
             LinearLayout r = (LinearLayout) old;
             if (r == null) {
                 r = look.row();
-                r.setPadding(look.px(18), look.px(8), look.px(18), look.px(8));
+                r.setPaddingRelative(look.px(14), look.px(8), look.px(10), look.px(8));
                 r.setMinimumHeight(look.px(76));
                 r.setBackground(look.round(Look.PANEL, 14));
+                r.addView(new Avatar(look.context), look.at(look.px(54), look.px(54), 0, 0, 14));
                 LinearLayout words = look.column();
                 TextView name = look.text("", 24, Look.TEXT, false), under = look.text("", 18, Look.SOFT, false);
                 Look.oneLine(name);
@@ -388,10 +412,13 @@ final class CallsPage {
                 words.addView(name, look.wide(0));
                 words.addView(under, look.wide(0));
                 r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-                TextView star = look.text("", 30, look.accent, false);
-                Look.center(star);
-                r.addView(star, look.at(look.px(64), look.px(60), 0, 8, 0));
-                r.addView(look.text(Words.of("Call"), 20, look.accent, true), look.at(Look.WRAP, Look.WRAP, 0, 12, 0));
+                r.addView(new IconButton(look.context), look.at(look.px(60), look.px(60), 0, 4, 0));
+                IconButton call = new IconButton(look.context, Signs.PHONE, "", 0, Look.ANSWER);
+                // The whole row calls: this only shows it.
+                call.setClickable(false);
+                call.setFocusable(false);
+                call.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                r.addView(call, look.at(look.px(60), look.px(60), 0, 0, 0));
                 // The row sits in a frame, because a list drops its rows' own margins.
                 LinearLayout frame = look.column();
                 frame.addView(r, look.at(Look.FILL, Look.WRAP, 0, 0, 0));
@@ -401,7 +428,10 @@ final class CallsPage {
             Object item = rows.get(i);
             final boolean contact = item instanceof BtLink.Person;
             final BtLink.Person p = item instanceof BtLink.Recent ? ((BtLink.Recent) item).who : (BtLink.Person) item;
-            LinearLayout inner = (LinearLayout) r.getChildAt(0), words = (LinearLayout) inner.getChildAt(0);
+            LinearLayout inner = (LinearLayout) r.getChildAt(0), words = (LinearLayout) inner.getChildAt(1);
+            Avatar face = (Avatar) inner.getChildAt(0);
+            if (contact) face.show(p.name);
+            else face.showSign(Signs.MISSED + ((BtLink.Recent) item).kind, ((BtLink.Recent) item).kind == BtLink.Recent.MISSED ? 0xFF8A3A33 : Look.RAISED);
             ((TextView) words.getChildAt(0)).setText(p.label());
             boolean missed = item instanceof BtLink.Recent && ((BtLink.Recent) item).kind == BtLink.Recent.MISSED;
             String under = p.name == null ? "" : p.number;
@@ -409,11 +439,10 @@ final class CallsPage {
             TextView second = (TextView) words.getChildAt(1);
             Look.put(second, under);
             second.setTextColor(missed ? Look.HANG_UP : Look.SOFT);
-            TextView star = (TextView) inner.getChildAt(1);
+            IconButton star = (IconButton) inner.getChildAt(2);
             star.setVisibility(contact ? View.VISIBLE : View.GONE);
             boolean favorite = Favorites.has(favorites, p);
-            star.setText(favorite ? "\u2605" : "\u2606");
-            star.setContentDescription((favorite ? Words.of("Remove from favorites: ") : Words.of("Add to favorites: ")) + p.label());
+            star.set(favorite ? Signs.STAR : Signs.STAR_EMPTY, (favorite ? Words.of("Remove from favorites: ") : Words.of("Add to favorites: ")) + p.label(), 0, favorite ? look.accent : Look.SOFT);
             star.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

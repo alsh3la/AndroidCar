@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.14, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.15, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.14.apk](releases/bluetooth-plus-0.14.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.15.apk](releases/bluetooth-plus-0.15.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -69,6 +69,16 @@ place, or use Home, Work and the last places. Grim can send a place too.
 Grim can also be the unit's GPS. In the unit's **Developer options > Select mock location app**, pick
 Bluetooth+, then turn on **Be the car's GPS** in Grim's Car screen. Without news from the phone for
 15 seconds, the unit's own GPS takes over again. Places and locations are never written to the log.
+
+A Google Maps link sent from Grim is turned into its place first, so it also works in map apps such as Organic Maps. That needs internet.
+
+## Driving
+
+In **Setup > Driving**:
+
+- **Open with the car** opens the app when the unit starts, and **Continue my music** plays what played last, from the phone or the stick. Both are off at first. The radio is never stopped for it.
+- **Floating music controls** stay over a map that was opened from here, or over every app. Drag them where you like, or shrink them to the cover.
+- **Speed** shows on the driving screen, from the iPhone's or this unit's GPS.
 
 ## Lyrics
 

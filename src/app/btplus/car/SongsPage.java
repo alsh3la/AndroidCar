@@ -324,10 +324,10 @@ final class SongsPage {
                 player.playing() ? Words.of("Pause file") : Words.of("Play file"), look.accent, Look.ON_ACCENT);
         shownSong = s;
         shuffle.set(IconButton.SHUFFLE, Words.of(player.shuffle() ? "Shuffle is on" : "Shuffle is off"),
-                player.shuffle() ? look.accent : 0x33FFFFFF, player.shuffle() ? Look.ON_ACCENT : Look.TEXT);
+                player.shuffle() ? look.accent : 0x24FFFFFF, player.shuffle() ? Look.ON_ACCENT : Look.TEXT);
         repeat.set(player.repeatOne() ? IconButton.REPEAT_ONE : IconButton.REPEAT,
                 Words.of(player.repeatOne() ? "Repeats this song" : "Repeats the list"),
-                player.repeatOne() ? look.accent : 0x33FFFFFF, player.repeatOne() ? Look.ON_ACCENT : Look.TEXT);
+                player.repeatOne() ? look.accent : 0x24FFFFFF, player.repeatOne() ? Look.ON_ACCENT : Look.TEXT);
         cover.show(s.title, s.artist, s);
         tick();
     }
@@ -455,7 +455,7 @@ final class SongsPage {
                 LinearLayout r = look.row();
                 r.setPaddingRelative(look.px(8), look.px(8), look.px(6), look.px(8));
                 r.setBackground(look.round(Look.PANEL, 14));
-                r.addView(new ArtView(look.context), look.at(look.px(72), look.px(72), 0, 0, 18));
+                r.addView(new ArtView(look.context).still(), look.at(look.px(72), look.px(72), 0, 0, 18));
                 LinearLayout words = look.column();
                 TextView name = look.text("", 24, Look.TEXT, false), under = look.text("", 18, Look.SOFT, false);
                 Look.oneLine(name);
@@ -463,9 +463,7 @@ final class SongsPage {
                 words.addView(name, look.wide(0));
                 words.addView(under, look.wide(0));
                 r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-                TextView star = look.text("", 34, look.accent, false);
-                Look.center(star);
-                r.addView(star, look.at(look.px(64), look.px(64), 0, 6, 0));
+                r.addView(new IconButton(look.context), look.at(look.px(64), look.px(64), 0, 6, 0));
                 // The row sits in a frame, because a list drops its rows' own margins.
                 frame = look.column();
                 frame.setPadding(0, 0, 0, look.px(8));
@@ -488,11 +486,11 @@ final class SongsPage {
                 small.setSong(s.title + s.artist, look.accent);
                 show(small, s, look.px(72), false);
             }
-            TextView star = (TextView) r.getChildAt(2);
+            IconButton star = (IconButton) r.getChildAt(2);
             star.setVisibility(g == null ? View.VISIBLE : View.GONE);
             final boolean favorite = favorites.contains(s);
-            star.setText(favorite ? "\u2605" : "\u2606");
-            star.setContentDescription(Words.of(favorite ? "Remove from favorites: " : "Add to favorites: ") + s.title);
+            star.set(favorite ? Signs.STAR : Signs.STAR_EMPTY, Words.of(favorite ? "Remove from favorites: " : "Add to favorites: ") + s.title,
+                    0, favorite ? look.accent : Look.SOFT);
             star.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { library.setFavorite(s, !favorite); }

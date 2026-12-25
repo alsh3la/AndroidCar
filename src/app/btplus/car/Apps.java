@@ -100,18 +100,18 @@ final class Apps {
     /** Things this app can do with one tap. The stick's playlists are among them. */
     static List<App> shortcuts(Context c) {
         List<App> l = new ArrayList<App>();
-        l.add(new App(DO + "favorites", Words.of("Shuffle favorites"), new SignIcon("\u2605", 0xFFFFBE55)));
-        l.add(new App(DO + "all", Words.of("Shuffle all songs"), new SignIcon("\u266B", 0xFF6FDC9A)));
-        l.add(new App(DO + "drive", Words.of("Driving screen"), new SignIcon("\u25B6", 0xFF7CC4FF)));
-        l.add(new App(DO + "map", Words.of("Map"), new SignIcon("\u25B2", 0xFFFFBE55)));
-        l.add(new App(DO + Places.HOME, Words.of("Go home"), new SignIcon("\u2302", 0xFF7CC4FF)));
-        l.add(new App(DO + Places.WORK, Words.of("Go to work"), new SignIcon("\u2192", 0xFFC39BFF)));
-        l.add(new App(DO + "keypad", Words.of("Calls"), new SignIcon("\u260E", 0xFF6FDC9A)));
-        l.add(new App(DO + "night", Words.of("Night mode"), new SignIcon("\u263E", 0xFFC39BFF)));
-        l.add(new App(DO + "video", Words.of("Idle video"), new SignIcon("\u25A0", 0xFFFF7A6B)));
-        l.add(new App(DO + "wifi", Words.of("Wi-Fi settings"), new SignIcon("W", 0xFF3FE0D0)));
+        l.add(new App(DO + "favorites", Words.of("Shuffle favorites"), new SignIcon(Signs.STAR, 0xFFFFBE55)));
+        l.add(new App(DO + "all", Words.of("Shuffle all songs"), new SignIcon(Signs.SHUFFLE, 0xFF6FDC9A)));
+        l.add(new App(DO + "drive", Words.of("Driving screen"), new SignIcon(Signs.WHEEL, 0xFF7CC4FF)));
+        l.add(new App(DO + "map", Words.of("Map"), new SignIcon(Signs.PIN, 0xFFFFBE55)));
+        l.add(new App(DO + Places.HOME, Words.of("Go home"), new SignIcon(Signs.HOME, 0xFF7CC4FF)));
+        l.add(new App(DO + Places.WORK, Words.of("Go to work"), new SignIcon(Signs.WORK, 0xFFC39BFF)));
+        l.add(new App(DO + "keypad", Words.of("Calls"), new SignIcon(Signs.PHONE, 0xFF6FDC9A)));
+        l.add(new App(DO + "night", Words.of("Night mode"), new SignIcon(Signs.MOON, 0xFFC39BFF)));
+        l.add(new App(DO + "video", Words.of("Idle video"), new SignIcon(Signs.VIDEO, 0xFFFF7A6B)));
+        l.add(new App(DO + "wifi", Words.of("Wi-Fi settings"), new SignIcon(Signs.WIFI, 0xFF3FE0D0)));
         for (SongLibrary.Playlist p : SongLibrary.get(c).playlists()) {
-            l.add(new App(LIST + p.name, p.name, new SignIcon("\u266A", 0xFFFF9F43)));
+            l.add(new App(LIST + p.name, p.name, new SignIcon(Signs.NOTE, 0xFFFF9F43)));
         }
         return l;
     }
@@ -179,6 +179,7 @@ final class Apps {
             c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                     .setComponent(ComponentName.unflattenFromString(a.id))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+            for (Places.MapApp m : Places.mapApps(c)) if (a.id.startsWith(m.id + "/")) MusicBar.mapOpened(c);
         } catch (RuntimeException gone) {
             Toast.makeText(c, Words.of("This app can't be opened."), Toast.LENGTH_LONG).show();
         }

@@ -78,6 +78,7 @@ final class PhoneGps {
             return false;
         }
         accuracy = meters;
+        Speed.told(speed);
         lastMs = SystemClock.elapsedRealtime();
         if (!on) {
             on = true;

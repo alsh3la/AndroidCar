@@ -16,6 +16,8 @@ import java.io.IOException;
 /** Shows the lyrics over the cover, and moves along with the song when they have times. */
 final class LyricsBox {
     private static final long STEP_MS = 200;
+    private static final int WAITING = 0x73FFFFFF;
+    private static final float SUNG = 1.12f;
     private static Handler reader;
     /** Kept while pages come and go, so that the words stay open from song to song. */
     private static boolean open;
@@ -24,7 +26,7 @@ final class LyricsBox {
     private final Look look;
     private final ScrollView view;
     private final LinearLayout column;
-    private final TextView button;
+    private final IconButton button;
     private final boolean phoneOnly;
     private String song;
     private Lyrics lyrics;
@@ -44,10 +46,10 @@ final class LyricsBox {
         view.setClipToOutline(true);
         view.addView(column, new FrameLayout.LayoutParams(Look.FILL, Look.WRAP));
         over.addView(view, new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
-        button = look.button("", false);
-        button.setTextColor(0xFFFFFFFF);
-        button.setBackground(look.round(0xC0000000, 14));
-        FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(Look.WRAP, look.px(64), Gravity.BOTTOM | Gravity.END);
+        view.setVerticalFadingEdgeEnabled(true);
+        view.setFadingEdgeLength(look.px(90));
+        button = new IconButton(look.context);
+        FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(look.px(68), look.px(68), Gravity.BOTTOM | Gravity.END);
         b.setMargins(look.px(12), look.px(12), look.px(12), look.px(12));
         over.addView(button, b);
         button.setOnClickListener(new View.OnClickListener() {
@@ -110,16 +112,17 @@ final class LyricsBox {
 
     private void show() {
         button.setVisibility(lyrics == null ? View.GONE : View.VISIBLE);
-        button.setText(open ? Words.of("Cover") : Words.of("Lyrics"));
+        button.set(open ? Signs.COVER : Signs.LYRICS, open ? Words.of("Cover") : Words.of("Lyrics"),
+                open ? look.accent : 0xB0000000, open ? Look.ON_ACCENT : 0xFFFFFFFF);
         view.setVisibility(open && lyrics != null ? View.VISIBLE : View.GONE);
         column.removeAllViews();
         shown = -2;
         if (view.getVisibility() != View.VISIBLE) return;
         // Room above and below lets the first and last line reach the middle.
-        int side = look.px(24), room = lyrics.timed ? look.px(190) : look.px(24);
+        int side = look.px(34), room = lyrics.timed ? look.px(190) : look.px(24);
         column.setPadding(side, room, side, room);
         for (Lyrics.Line l : lyrics.lines) {
-            TextView t = look.text(l.words.isEmpty() ? "\u266A" : l.words, 28, lyrics.timed ? 0x80FFFFFF : 0xFFFFFFFF, true);
+            TextView t = look.text(l.words.isEmpty() ? "\u266A" : l.words, 28, lyrics.timed ? WAITING : 0xFFFFFFFF, true);
             t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             t.setGravity(Gravity.CENTER);
             if (!lyrics.timed && l.words.isEmpty()) t.setText("");
@@ -133,16 +136,29 @@ final class LyricsBox {
         if (lyrics == null || !lyrics.timed || view.getVisibility() != View.VISIBLE) return;
         int now = lyrics.lineAt((phoneOnly ? BtLink.get().positionMs() : NowPlaying.positionMs(look.context)) + STEP_MS / 2);
         if (now == shown) return;
-        if (shown >= 0 && shown < column.getChildCount()) ((TextView) column.getChildAt(shown)).setTextColor(0x80FFFFFF);
+        if (shown >= 0 && shown < column.getChildCount()) light((TextView) column.getChildAt(shown), false);
         shown = now;
         if (now < 0) return;
         TextView t = (TextView) column.getChildAt(now);
-        t.setTextColor(look.accent);
+        light(t, true);
         if (t.getHeight() == 0) {
             shown = -2; // Not laid out yet: the next step tries again.
             return;
         }
         view.smoothScrollTo(0, t.getTop() + t.getHeight() / 2 - view.getHeight() / 2);
+    }
+
+    /** The line that is sung is brighter and larger than the others. */
+    private void light(final TextView t, boolean on) {
+        t.setTextColor(on ? 0xFFFFFFFF : WAITING);
+        final float from = t.getScaleX(), to = on ? SUNG : 1;
+        Motion.run(t, 220, new Motion.Step() {
+            @Override
+            public void at(float part) {
+                t.setScaleX(from + (to - from) * part);
+                t.setScaleY(from + (to - from) * part);
+            }
+        });
     }
 
     private final Runnable step = new Runnable() {

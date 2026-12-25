@@ -28,6 +28,7 @@ public final class CallService extends Service implements BtLink.Listener {
     private WindowManager windows;
     private View card;
     private TextView who, state;
+    private Avatar face;
     private int shownCall;
 
     /** Starts or stops the service to match whether the original app is on. */
@@ -99,8 +100,10 @@ public final class CallService extends Service implements BtLink.Listener {
         final Look look = new Look(this);
         LinearLayout box = look.row();
         box.setLayoutDirection(Words.arabic() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        box.setPadding(look.px(28), look.px(16), look.px(20), look.px(16));
-        box.setBackground(look.round(Look.PANEL, 18));
+        box.setPadding(look.px(20), look.px(16), look.px(20), look.px(16));
+        box.setBackground(look.round(Look.PANEL, 24));
+        face = new Avatar(this);
+        box.addView(face, look.at(look.px(76), look.px(76), 0, 0, 18));
         LinearLayout words = look.column();
         who = look.text("", 28, Look.TEXT, true);
         Look.oneLine(who);
@@ -115,20 +118,21 @@ public final class CallService extends Service implements BtLink.Listener {
             }
         });
         box.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        if (bt.call() == BtLink.INCOMING) {
-            TextView answer = look.button(Words.of("Answer"), Look.ANSWER);
-            answer.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) { bt.answer(); }
-            });
-            box.addView(answer, look.at(Look.WRAP, look.px(76), 0, 16, 0));
-        }
-        TextView end = look.button(bt.call() == BtLink.INCOMING ? Words.of("Decline") : Words.of("Hang up"), Look.HANG_UP);
+        IconButton end = new IconButton(this, Signs.HANG_UP, bt.call() == BtLink.INCOMING ? Words.of("Decline") : Words.of("Hang up"),
+                Look.HANG_UP, Look.ON_ACCENT);
         end.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) { bt.hangUp(); }
         });
-        box.addView(end, look.at(Look.WRAP, look.px(76), 0, 16, 0));
+        box.addView(end, look.at(look.px(84), look.px(84), 0, 16, 0));
+        if (bt.call() == BtLink.INCOMING) {
+            IconButton answer = new IconButton(this, Signs.PHONE, Words.of("Answer"), Look.ANSWER, Look.ON_ACCENT);
+            answer.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { bt.answer(); }
+            });
+            box.addView(answer, look.at(look.px(84), look.px(84), 0, 24, 0));
+        }
 
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(look.px(760), Look.WRAP,
                 WindowManager.LayoutParams.TYPE_PHONE,
@@ -151,6 +155,7 @@ public final class CallService extends Service implements BtLink.Listener {
         if (card == null) return;
         BtLink.Person p = bt.caller();
         who.setText(p == null ? Words.of("Unknown caller") : p.label());
+        face.show(p == null ? null : p.name);
         state.setText(CallsPage.stateText(bt));
     }
 

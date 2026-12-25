@@ -7,35 +7,40 @@ import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 
-/** The icon of a shortcut: one sign on a colored square, next to the icons of real apps. */
+/** A sign as a picture: on a colored square, next to the icons of real apps, or alone beside words. */
 final class SignIcon extends Drawable {
-    private final String sign;
-    private final int color;
+    private final int sign, color, size;
+    private final boolean alone;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
 
-    SignIcon(String sign, int color) {
+    SignIcon(int sign, int color) { this(sign, color, 96, false); }
+
+    private SignIcon(int sign, int color, int size, boolean alone) {
         this.sign = sign;
         this.color = color;
-        paint.setTextAlign(Paint.Align.CENTER);
+        this.size = size;
+        this.alone = alone;
     }
+
+    static SignIcon alone(int sign, int color, int size) { return new SignIcon(sign, color, size, true); }
 
     @Override
     public void draw(Canvas c) {
         box.set(getBounds());
         float s = Math.min(box.width(), box.height());
-        paint.setColor(color);
-        c.drawRoundRect(box, s * 0.26f, s * 0.26f, paint);
-        paint.setColor(Look.ON_ACCENT);
-        paint.setTextSize(s * 0.56f);
-        c.drawText(sign, box.centerX(), box.centerY() - (paint.ascent() + paint.descent()) / 2, paint);
+        if (!alone) {
+            paint.setColor(color);
+            c.drawRoundRect(box, s * 0.26f, s * 0.26f, paint);
+        }
+        Signs.draw(c, sign, box.centerX(), box.centerY(), alone ? s : s * 0.62f, alone ? color : Look.ON_ACCENT, paint);
     }
 
     @Override
-    public int getIntrinsicWidth() { return 96; }
+    public int getIntrinsicWidth() { return size; }
 
     @Override
-    public int getIntrinsicHeight() { return 96; }
+    public int getIntrinsicHeight() { return size; }
 
     @Override
     public void setAlpha(int a) {}

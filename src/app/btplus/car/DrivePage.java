@@ -19,7 +19,8 @@ final class DrivePage {
 
     private final Context context;
     private final LinearLayout root;
-    private final TextView time, date, title, artist;
+    private final TextView time, date, title, artist, speed, unit;
+    private final View speedBox;
     private final IconButton play;
     private final ProgressLine progress;
     private final CoverSlot cover;
@@ -31,6 +32,13 @@ final class DrivePage {
         context = look.context;
         root = look.row();
         root.setKeepScreenOn(true);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) { Speed.listen(context, true); }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) { Speed.listen(context, false); }
+        });
         ArtView art = new ArtView(context);
         art.tint(background);
         cover = new CoverSlot(context, art, look.px(ART), look.accent);
@@ -41,21 +49,30 @@ final class DrivePage {
 
         LinearLayout side = look.column();
         LinearLayout top = look.row();
-        LinearLayout when = look.column();
         time = look.text("", 72, Look.TEXT, true);
         time.setMaxLines(1);
         time.setIncludeFontPadding(false);
-        when.addView(time, look.wide(0));
+        top.addView(time, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         date = look.text("", 22, Look.SOFT, false);
         Look.oneLine(date);
-        when.addView(date, look.wide(2));
-        top.addView(when, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView end = look.button(Words.of("Close"), false);
+        LinearLayout fast = look.column();
+        speed = look.text("", 54, look.accent, true);
+        speed.setMaxLines(1);
+        speed.setIncludeFontPadding(false);
+        Look.center(speed);
+        fast.addView(speed, look.at(Look.FILL, Look.WRAP, 0, 0, 0));
+        unit = look.text("", 18, Look.SOFT, false);
+        Look.center(unit);
+        fast.addView(unit, look.at(Look.FILL, Look.WRAP, 0, 0, 0));
+        speedBox = fast;
+        top.addView(fast, look.at(look.px(110), Look.WRAP, 0, 4, 0));
+        IconButton end = new IconButton(context, Signs.CLOSE, Words.of("Close"), 0x24FFFFFF, Look.TEXT).signPart(0.44f);
         end.setOnClickListener(close);
-        LinearLayout.LayoutParams e = look.at(Look.WRAP, look.px(72), 0, 12, 0);
+        LinearLayout.LayoutParams e = look.at(look.px(72), look.px(72), 0, 12, 0);
         e.gravity = Gravity.TOP;
         top.addView(end, e);
         side.addView(top, look.wide(0));
+        side.addView(date, look.wide(2));
 
         LinearLayout words = look.column();
         words.setGravity(Gravity.CENTER_VERTICAL);
@@ -74,8 +91,8 @@ final class DrivePage {
         keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         keys.setGravity(Gravity.CENTER);
         IconButton previous = new IconButton(context), next = new IconButton(context);
-        previous.set(IconButton.PREVIOUS, Words.of("Previous song"), 0x33FFFFFF, Look.TEXT);
-        next.set(IconButton.NEXT, Words.of("Next song"), 0x33FFFFFF, Look.TEXT);
+        previous.set(IconButton.PREVIOUS, Words.of("Previous song"), 0x24FFFFFF, Look.TEXT);
+        next.set(IconButton.NEXT, Words.of("Next song"), 0x24FFFFFF, Look.TEXT);
         play = new IconButton(context);
         keys.addView(previous, look.at(look.px(124), look.px(124), 0, 0, 12));
         keys.addView(play, look.at(look.px(148), look.px(148), 0, 0, 12));
@@ -98,6 +115,14 @@ final class DrivePage {
     }
 
     View view() { return root; }
+
+    private void showSpeed() {
+        int now = Speed.now(context);
+        speedBox.setVisibility(now < 0 ? View.GONE : View.VISIBLE);
+        if (now < 0) return;
+        speed.setText(String.format(Locale.US, "%d", now));
+        unit.setText(Words.of(Speed.miles(context) ? "mph" : "km/h"));
+    }
 
     void update() {
         String song = NowPlaying.title(context);
@@ -124,6 +149,7 @@ final class DrivePage {
     void tick() {
         time.setText(clock(context));
         date.setText(day());
+        showSpeed();
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
         progress.setVisibility(known ? View.VISIBLE : View.INVISIBLE);

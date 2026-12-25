@@ -76,7 +76,7 @@ final class MapPage {
         LinearLayout side = look.column();
         int pad = look.px(20);
         side.setPadding(pad, pad, pad, pad);
-        side.setBackground(look.round(0x33FFFFFF, 18));
+        side.setBackground(look.card(18));
         side.addView(look.text(Words.of("Map app"), 20, Look.SOFT, false), look.wide(0));
         app = look.button("", true);
         Look.oneLine(app);
@@ -109,10 +109,10 @@ final class MapPage {
 
     private TextView saved(final String which) {
         TextView t = look.text("", 22, Look.TEXT, true);
-        Look.center(t);
+        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(look.px(14), 0, look.px(14), 0);
+        t.setPadding(look.px(20), 0, look.px(14), 0);
         t.setBackground(look.round(Look.RAISED, 14));
         t.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -193,6 +193,7 @@ final class MapPage {
         Places.Place p = Places.saved(context, which);
         t.setText(Words.of(name) + "\n" + (p == null ? Words.of("Tap to set") : p.name));
         t.setTextColor(p == null ? Look.SOFT : Look.TEXT);
+        look.sign(t, which.equals(Places.HOME) ? Signs.HOME : Signs.WORK, 32);
     }
 
     private void showPlaces() {
@@ -212,15 +213,13 @@ final class MapPage {
             name.setGravity(android.view.Gravity.CENTER_VERTICAL);
             name.setPadding(look.px(18), 0, look.px(18), 0);
             name.setBackground(look.round(Look.PANEL, 14));
+            look.sign(name, Signs.PIN, 28);
             name.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { go(p); }
             });
             row.addView(name, new LinearLayout.LayoutParams(0, look.px(66), 1));
-            TextView gone = look.text("\u2715", 22, Look.SOFT, false);
-            Look.center(gone);
-            gone.setBackground(look.round(0, 30));
-            gone.setContentDescription(Words.of("Remove: ") + p.name);
+            IconButton gone = new IconButton(context, Signs.CLOSE, Words.of("Remove: ") + p.name, 0, Look.SOFT).signPart(0.4f);
             gone.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

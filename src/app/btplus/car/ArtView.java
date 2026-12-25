@@ -9,7 +9,6 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 
 /** The cover of a song, or a record coloured by the song when there is none. */
@@ -18,6 +17,12 @@ final class ArtView extends View {
     private final RectF box = new RectF();
     private int sleeve, label;
     private Bitmap cover;
+    /** What showed before, while it fades into what shows now. */
+    private Bitmap before;
+    private int sleeveBefore, labelBefore;
+    private float mix = 1;
+    private boolean still;
+    private Motion motion;
     private View tinted;
 
     ArtView(Context c) {
@@ -26,6 +31,8 @@ final class ArtView extends View {
     }
 
     void setCover(Bitmap b) {
+        if (b == cover) return;
+        if (b != null) fade(220);
         cover = b;
         invalidate();
         if (b != null) paintBackground(main(b));
@@ -34,20 +41,43 @@ final class ArtView extends View {
     /** Colors a background to match the cover, from now on. */
     void tint(View background) { tinted = background; }
 
+    /** The same cover in another size: takes its place without a fade. */
+    void replaceCover(Bitmap b) {
+        cover = b;
+        invalidate();
+    }
+
+    /** For rows of a list, which change their song while they scroll. */
+    ArtView still() {
+        still = true;
+        return this;
+    }
+
+    private void fade(int ms) {
+        if (still) return;
+        if (motion != null) motion.cancel();
+        before = cover;
+        sleeveBefore = sleeve;
+        labelBefore = label;
+        mix = 0;
+        motion = Motion.run(this, ms, new Motion.Step() {
+            @Override
+            public void at(float t) {
+                mix = t;
+                if (t >= 1) before = null;
+                invalidate();
+            }
+        });
+    }
+
     private void paintBackground(int color) {
         if (tinted == null) return;
-        if (!Theme.tints()) {
-            tinted.setBackground(Theme.backdrop());
-            return;
-        }
         float[] hsv = new float[3];
         Color.colorToHSV(color, hsv);
         // Dark enough for white words on any cover.
         hsv[1] = Math.min(hsv[1], 0.7f);
         hsv[2] = 0.30f;
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.HSVToColor(hsv), Look.BACKGROUND});
-        tinted.setBackground(d);
+        Backdrop.show(tinted, Color.HSVToColor(hsv));
     }
 
     /** The color that stands out in a picture: an average in which vivid spots count for more. */
@@ -69,6 +99,7 @@ final class ArtView extends View {
 
     /** Shows the record for a song, until its cover is set. */
     void setSong(String song, int accent) {
+        if (cover != null) fade(220);
         cover = null;
         if (song == null) {
             sleeve = 0xFF1A2028;
@@ -80,7 +111,7 @@ final class ArtView extends View {
         }
         invalidate();
         if (song == null) {
-            if (tinted != null) tinted.setBackground(Theme.backdrop());
+            if (tinted != null) Backdrop.show(tinted, Look.BACKGROUND);
         } else {
             paintBackground(sleeve);
         }
@@ -91,6 +122,23 @@ final class ArtView extends View {
         float s = Math.min(getWidth(), getHeight());
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         box.set(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
+        if (mix < 1) {
+            draw(c, before, sleeveBefore, labelBefore, s, cx, cy);
+            c.saveLayerAlpha(box, Math.round(255 * mix), Canvas.ALL_SAVE_FLAG);
+        }
+        draw(c, cover, sleeve, label, s, cx, cy);
+        if (mix < 1) c.restore();
+        // A thin light edge lifts dark covers off the background.
+        float line = Math.max(1, s * 0.004f);
+        box.inset(line / 2, line / 2);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(line);
+        paint.setColor(0x26FFFFFF);
+        c.drawRoundRect(box, s * 0.04f, s * 0.04f, paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void draw(Canvas c, Bitmap cover, int sleeve, int label, float s, float cx, float cy) {
         if (cover != null) {
             // Fills the square and cuts off what sticks out, so no cover is stretched.
             float k = s / Math.min(cover.getWidth(), cover.getHeight());

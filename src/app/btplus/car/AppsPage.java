@@ -77,7 +77,7 @@ final class AppsPage {
         root.addView(grid, look.fillBelow(8));
 
         LinearLayout dock = look.row();
-        dock.setBackground(look.round(0x33FFFFFF, 26));
+        dock.setBackground(look.card(26));
         dock.setPadding(look.px(14), look.px(8), look.px(24), look.px(8));
         LinearLayout music = look.row();
         LinearLayout keys = look.row();
@@ -187,17 +187,22 @@ final class AppsPage {
             if (frame == null) {
                 frame = new FrameLayout(context);
                 frame.addView(tile(look, 72), new FrameLayout.LayoutParams(Look.FILL, Look.FILL));
-                TextView star = look.text("", 26, look.accent, false);
-                star.setPadding(0, look.px(2), look.px(24), 0);
-                frame.addView(star, new FrameLayout.LayoutParams(Look.WRAP, Look.WRAP, Gravity.TOP | Gravity.END));
+                IconButton star = new IconButton(context).signPart(0.8f);
+                // The whole tile takes the tap.
+                star.setClickable(false);
+                star.setFocusable(false);
+                star.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(look.px(38), look.px(38), Gravity.TOP | Gravity.END);
+                at.setMarginEnd(look.px(18));
+                frame.addView(star, at);
                 frame.setLayoutParams(new GridView.LayoutParams(Look.FILL, look.px(124)));
             }
             final Apps.App a = items.get(i);
             LinearLayout t = (LinearLayout) frame.getChildAt(0);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
             ((TextView) t.getChildAt(1)).setText(a.name);
-            TextView star = (TextView) frame.getChildAt(1);
-            star.setText(stars.contains(a) ? "\u2605" : "\u2606");
+            IconButton star = (IconButton) frame.getChildAt(1);
+            star.set(stars.contains(a) ? Signs.STAR : Signs.STAR_EMPTY, "", 0, stars.contains(a) ? look.accent : Look.SOFT);
             star.setVisibility(choosing ? View.VISIBLE : View.GONE);
             frame.setBackground(look.round(choosing && stars.contains(a) ? Look.RAISED : 0, 18));
             frame.setContentDescription(a.name);

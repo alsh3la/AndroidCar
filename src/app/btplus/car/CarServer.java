@@ -492,13 +492,16 @@ final class CarServer {
 
     private void navigate(String to, String name, String as) throws IOException {
         if (to == null || to.trim().isEmpty() || to.length() > 500) throw new Refused(400, "no place");
-        // A link from a map app is opened as it is: the place is behind it.
-        if (to.matches("(?i)[a-z][a-z0-9+.-]*://.*")) {
-            if (as != null) throw new Refused(400, "a link can't be saved");
-            open(to);
-            return;
-        }
         Places.Place p = new Places.Place(name, to);
+        if (to.matches("(?i)[a-z][a-z0-9+.-]*://.*")) {
+            // Only Google's own app understands its links, so the place behind it is looked up.
+            p = MapLink.find(to);
+            if (p == null) {
+                if (as != null) throw new Refused(400, "a link can't be saved");
+                open(to);
+                return;
+            }
+        }
         if (Places.HOME.equals(as) || Places.WORK.equals(as)) Places.save(context, as, p);
         else if (as != null) throw new Refused(400, "unknown");
         else if (!Places.go(context, p)) throw new Refused(501, "no map app");

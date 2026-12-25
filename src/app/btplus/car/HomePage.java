@@ -44,7 +44,7 @@ final class HomePage {
         top.addView(when, new LinearLayout.LayoutParams(0, Look.FILL, 1));
 
         LinearLayout song = look.row();
-        song.setBackground(look.round(0x33FFFFFF, 18));
+        song.setBackground(look.card(18));
         int pad = look.px(14);
         song.setPadding(pad, pad, pad, pad);
         ArtView art = new ArtView(context);
@@ -67,8 +67,8 @@ final class HomePage {
         keys.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         IconButton previous = new IconButton(context), next = new IconButton(context);
         play = new IconButton(context);
-        previous.set(IconButton.PREVIOUS, Words.of("Previous song"), 0x33FFFFFF, Look.TEXT);
-        next.set(IconButton.NEXT, Words.of("Next song"), 0x33FFFFFF, Look.TEXT);
+        previous.set(IconButton.PREVIOUS, Words.of("Previous song"), 0x24FFFFFF, Look.TEXT);
+        next.set(IconButton.NEXT, Words.of("Next song"), 0x24FFFFFF, Look.TEXT);
         keys.addView(previous, look.at(look.px(78), look.px(78), 0, 0, 14));
         keys.addView(play, look.at(look.px(92), look.px(92), 0, 0, 14));
         keys.addView(next, look.at(look.px(78), look.px(78), 0, 0, 0));
@@ -129,7 +129,16 @@ final class HomePage {
         people.removeAllViews();
         for (int i = 0; i < Math.min(PEOPLE, all.size()); i++) {
             final BtLink.Person p = all.get(i);
-            TextView b = chip("\u260E  " + p.label());
+            LinearLayout b = look.row();
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(look.px(8), 0, look.px(16), 0);
+            b.setBackground(look.card(32));
+            Avatar face = new Avatar(context);
+            face.show(p.name);
+            b.addView(face, look.at(look.px(46), look.px(46), 0, 0, 12));
+            TextView name = look.text(p.label(), 22, Look.TEXT, true);
+            Look.oneLine(name);
+            b.addView(name, look.at(Look.WRAP, Look.WRAP, 0, 0, 0));
             b.setContentDescription(Words.of("Call ") + p.label());
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -153,7 +162,7 @@ final class HomePage {
         Look.oneLine(b);
         Look.center(b);
         b.setPadding(look.px(14), 0, look.px(14), 0);
-        b.setBackground(look.round(0x33FFFFFF, 32));
+        b.setBackground(look.card(32));
         return b;
     }
 
@@ -178,7 +187,7 @@ final class HomePage {
             LinearLayout t = AppsPage.tile(look, 58);
             ((ImageView) t.getChildAt(0)).setImageDrawable(a.icon);
             ((TextView) t.getChildAt(1)).setText(a.name);
-            t.setBackground(look.round(0x33FFFFFF, 18));
+            t.setBackground(look.card(18));
             t.setContentDescription(a.name);
             t.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -186,14 +195,10 @@ final class HomePage {
             });
             apps.addView(t, slot(i++));
         }
-        LinearLayout t = look.column();
-        t.setGravity(Gravity.CENTER);
-        TextView dots = look.text("\u2022 \u2022 \u2022", 34, look.accent, true), name = look.text(Words.of("All apps"), 18, Look.TEXT, false);
-        Look.center(dots);
-        Look.center(name);
-        t.addView(dots, look.wide(0));
-        t.addView(name, look.wide(6));
-        t.setBackground(look.round(0x33FFFFFF, 18));
+        LinearLayout t = AppsPage.tile(look, 58);
+        ((ImageView) t.getChildAt(0)).setImageDrawable(new SignIcon(Signs.GRID, look.accent));
+        ((TextView) t.getChildAt(1)).setText(Words.of("All apps"));
+        t.setBackground(look.card(18));
         t.setContentDescription(Words.of("All apps"));
         t.setOnClickListener(allApps);
         apps.addView(t, slot(i));
