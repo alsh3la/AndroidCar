@@ -24,8 +24,9 @@ import android.widget.Toast;
 import java.util.List;
 import java.util.Locale;
 
-public final class MainActivity extends Activity implements BtLink.Listener {
-    private static final int MUSIC = 0, PHONES = 1, CALLS = 2, SETUP = 3;
+public final class MainActivity extends Activity implements BtLink.Listener,
+        SongLibrary.Listener, SongPlayer.Listener {
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -33,6 +34,11 @@ public final class MainActivity extends Activity implements BtLink.Listener {
     private SharedPreferences prefs;
     private Look look;
     private CallsPage calls;
+    private SongsPage songs;
+    private SongLibrary library;
+    private SongPlayer player;
+    /** The Bluetooth song whose cover was asked for, with what that search could use. */
+    private String coverFor;
     private int page = MUSIC;
     /** The page to go back to when a call that opened the Calls page ends. */
     private int pageBeforeCall = -1;
@@ -54,12 +60,19 @@ public final class MainActivity extends Activity implements BtLink.Listener {
     /** Whether the unit takes the off command from this app, or null while that is checked. */
     private Boolean shellReady;
     private boolean turning;
+    /** The newer version the updater found, or null. Shared across activity restarts. */
+    private static Updater.Release available;
+    private static boolean checkedThisRun;
+    private boolean downloading;
+    private String updateNoteText = "";
+    private TextView appVersion, updateButton, updateNote;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             showPosition();
             if (page == CALLS) calls.tick();
+            if (page == SONGS) songs.tick();
             clock.postDelayed(this, 1000);
         }
     };
@@ -70,6 +83,8 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         UsbLog.begin(this);
         bt = BtLink.get();
         prefs = getSharedPreferences("look", MODE_PRIVATE);
+        library = SongLibrary.get(this);
+        player = SongPlayer.get(this);
         if (state != null) page = state.getInt("page", MUSIC);
         build();
     }
@@ -87,8 +102,15 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         bt.add(this);
         if (!bt.demo()) CallService.follow(this);
         CallService.screenChanged(true);
+        library.add(this);
+        player.add(this);
+        library.load();
         bt.start();
         wantsSound = page == MUSIC;
+        if (!checkedThisRun && !bt.demo()) {
+            checkedThisRun = true;
+            checkUpdate(false);
+        }
         update();
         clock.post(tick);
     }
@@ -98,6 +120,8 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         clock.removeCallbacks(tick);
         bt.stopSearch();
         bt.remove(this);
+        library.remove(this);
+        player.remove(this);
         CallService.screenChanged(false);
         super.onStop();
     }
@@ -112,6 +136,16 @@ public final class MainActivity extends Activity implements BtLink.Listener {
     @Override
     public void onBtChanged() { update(); }
 
+    @Override
+    public void onSongsChanged() {
+        if (page == SONGS || page == MUSIC) update();
+    }
+
+    @Override
+    public void onPlayerChanged() {
+        if (page == SONGS) update();
+    }
+
     // ---- Frame ---------------------------------------------------------------------------
 
     private void build() {
@@ -122,13 +156,13 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         root.setPadding(look.px(28), look.px(14), look.px(28), look.px(20));
 
         LinearLayout bar = look.row();
-        tabs = new TextView[4];
-        String[] names = {"Music", "Phones", "Calls", "Setup"};
-        for (int i = 0; i < 4; i++) {
+        String[] names = {"Music", "Songs", "Phones", "Calls", "Setup"};
+        tabs = new TextView[names.length];
+        for (int i = 0; i < names.length; i++) {
             final int target = i;
             tabs[i] = look.text(names[i], 24, Look.SOFT, true);
             tabs[i].setGravity(Gravity.CENTER);
-            tabs[i].setPadding(look.px(26), 0, look.px(26), 0);
+            tabs[i].setPadding(look.px(24), 0, look.px(24), 0);
             tabs[i].setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { open(target); }
@@ -172,8 +206,10 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         }
         content.removeAllViews();
         phonesShown = null;
+        coverFor = null;
         calls = new CallsPage(look, bt);
-        View v = page == MUSIC ? musicPage() : page == PHONES ? phonesPage()
+        songs = new SongsPage(look);
+        View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
                 : page == CALLS ? calls.view() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
@@ -191,7 +227,8 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         // Once for each visit to the Music page, so the radio can be chosen again afterwards.
         if (wantsSound && bt.connected()) {
             wantsSound = false;
-            bt.useBluetoothSound();
+            // A song from the folder keeps playing until play is pressed here.
+            if (!player.playing()) bt.useBluetoothSound();
         }
         String name = bt.phoneName();
         phoneStatus.setText(bt.connected() ? (name == null ? "Phone connected" : name)
@@ -199,6 +236,7 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         if (bt.demo()) phoneStatus.setText("Demo: " + phoneStatus.getText());
         phoneStatus.setTextColor(bt.connected() ? Look.TEXT : Look.SOFT);
         if (page == MUSIC) updateMusic();
+        else if (page == SONGS) songs.update();
         else if (page == PHONES) updatePhones();
         else if (page == CALLS) calls.update();
         else updateSetup();
@@ -206,10 +244,12 @@ public final class MainActivity extends Activity implements BtLink.Listener {
 
     // ---- Music ---------------------------------------------------------------------------
 
+    private static final int ART = 430;
+
     private View musicPage() {
         LinearLayout page = look.row();
         art = new ArtView(this);
-        page.addView(art, look.at(look.px(360), look.px(360), 0, 0, 48));
+        page.addView(art, look.at(look.px(ART), look.px(ART), 0, 0, 40));
 
         LinearLayout side = look.column();
         side.setGravity(Gravity.CENTER_VERTICAL);
@@ -248,15 +288,24 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         keys.addView(next, look.at(look.px(100), look.px(100), 0, 0, 0));
         previous.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { bt.previous(); }
+            public void onClick(View v) {
+                player.pause();
+                bt.previous();
+            }
         });
         play.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { bt.playPause(); }
+            public void onClick(View v) {
+                player.pause();
+                bt.playPause();
+            }
         });
         next.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { bt.next(); }
+            public void onClick(View v) {
+                player.pause();
+                bt.next();
+            }
         });
         musicAction = look.button("", true);
         side.addView(keys, look.wide(20));
@@ -279,12 +328,12 @@ public final class MainActivity extends Activity implements BtLink.Listener {
             line = "Connect one to play music.";
         } else {
             heading = song ? bt.title() : "Ready to play";
-            line = song ? bt.artist() : "Press play, or start a song on your phone.";
+            line = song ? bt.artist() : "Press play to start your music.";
         }
         title.setText(heading);
         Look.put(artist, line);
         Look.put(album, song ? bt.album() : null);
-        art.setSong(song ? bt.title() + bt.artist() : null, look.accent);
+        showCover(song);
 
         boolean keys = bt.connected();
         ((View) play.getParent()).setVisibility(keys ? View.VISIBLE : View.GONE);
@@ -306,6 +355,25 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         showPosition();
     }
 
+    private void showCover(boolean song) {
+        // The folder's songs are part of it: a cover may turn up once they are read.
+        final String now = song ? bt.title() + "\n" + bt.artist() + "\n" + library.version() : "";
+        if (now.equals(coverFor)) return;
+        String before = coverFor;
+        coverFor = now;
+        if (!song || before == null || !before.startsWith(bt.title() + "\n" + bt.artist() + "\n")) {
+            art.setSong(song ? bt.title() + bt.artist() : null, look.accent);
+        }
+        if (!song) return;
+        final ArtView on = art;
+        Covers.ofPlaying(this, bt.title(), bt.artist(), look.px(ART), new Covers.Listener() {
+            @Override
+            public void onCover(android.graphics.Bitmap b) { on.setCover(b); }
+            @Override
+            public boolean wanted() { return on == art && now.equals(coverFor); }
+        });
+    }
+
     /** True on a phone or a simulator, where only the demo can run. */
     private boolean noModule() { return !bt.demo() && !TopwayChannel.present(); }
 
@@ -320,7 +388,7 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         total.setText(clockText(length));
     }
 
-    private static String clockText(long ms) {
+    static String clockText(long ms) {
         long s = ms / 1000;
         return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                 : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
@@ -418,6 +486,19 @@ public final class MainActivity extends Activity implements BtLink.Listener {
 
     private View setupPage() {
         LinearLayout page = look.column();
+
+        LinearLayout app = look.row();
+        appVersion = look.text("", 26, Look.TEXT, true);
+        app.addView(appVersion, new LinearLayout.LayoutParams(0, WRAP, 1));
+        updateButton = action("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { onUpdateButton(); }
+        });
+        app.addView(updateButton, look.at(WRAP, look.px(64), 0, 0, 0));
+        page.addView(app, look.wide(0));
+        updateNote = look.text("", 20, look.accent, false);
+        page.addView(updateNote, look.wide(8));
+
         LinearLayout top = look.row();
         top.addView(look.text("Color", 26, Look.TEXT, true), look.at(WRAP, WRAP, 0, 0, 28));
         for (int i = 0; i < Look.ACCENTS.length; i++) {
@@ -437,7 +518,35 @@ public final class MainActivity extends Activity implements BtLink.Listener {
             });
             top.addView(b, look.at(WRAP, look.px(64), 0, 0, 12));
         }
-        page.addView(top, look.wide(0));
+        page.addView(top, look.wide(20));
+
+        LinearLayout covers = look.row();
+        final TextView coversNote = look.text("", 20, Look.SOFT, false);
+        final TextView online = action("", null);
+        final Runnable showOnline = new Runnable() {
+            @Override
+            public void run() {
+                boolean on = Covers.online(MainActivity.this);
+                online.setText(on ? "Turn off" : "Turn on");
+                online.setContentDescription(on ? "Turn off online covers" : "Turn on online covers");
+                coversNote.setText(on ? "On. Song and artist names go to Apple's music search when your files have no cover."
+                        : "Off. Covers come only from the folder on the Songs page.");
+            }
+        };
+        online.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Covers.setOnline(MainActivity.this, !Covers.online(MainActivity.this));
+                showOnline.run();
+            }
+        });
+        showOnline.run();
+        LinearLayout coverWords = look.column();
+        coverWords.addView(look.text("Online covers", 26, Look.TEXT, true), look.wide(0));
+        coverWords.addView(coversNote, look.wide(2));
+        covers.addView(coverWords, new LinearLayout.LayoutParams(0, WRAP, 1));
+        covers.addView(online, look.at(WRAP, look.px(64), 0, 16, 0));
+        page.addView(covers, look.wide(20));
 
         LinearLayout names = look.row();
         unitName = look.text("", 24, Look.TEXT, false);
@@ -620,7 +729,123 @@ public final class MainActivity extends Activity implements BtLink.Listener {
         update();
     }
 
+    private boolean checkingUpdate;
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private void onUpdateButton() {
+        if (available == null) checkUpdate(true);
+        else downloadAndInstall();
+    }
+
+    /** Looks for a newer version. Quiet on start; shows the outcome when the person asks. */
+    private void checkUpdate(final boolean loud) {
+        if (checkingUpdate || downloading) return;
+        checkingUpdate = true;
+        if (loud) updateNoteText = "";
+        if (page == SETUP) updateSetup();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String problem = null;
+                Updater.Release found = null;
+                try {
+                    found = Updater.check(getApplicationContext());
+                } catch (Exception e) {
+                    problem = e.getMessage() == null ? "couldn't reach GitHub" : e.getMessage();
+                }
+                final String error = problem;
+                final Updater.Release release = found;
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        checkingUpdate = false;
+                        if (release != null) available = release;
+                        if (release != null) updateNoteText = "";
+                        else if (loud && error != null) updateNoteText = "Couldn't check for updates: " + error + ".";
+                        else if (loud) updateNoteText = "You have the latest version.";
+                        UsbLog.add("update check: " + (release != null ? "v" + release.versionName + " available"
+                                : error != null ? "failed: " + error : "up to date"));
+                        if (page == SETUP) updateSetup();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void downloadAndInstall() {
+        final Updater.Release r = available;
+        if (r == null || downloading) return;
+        downloading = true;
+        updateNoteText = "Downloading version " + r.versionName + "…";
+        updateSetup();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String problem = null;
+                java.io.File apk = null;
+                try {
+                    apk = Updater.download(getApplicationContext(), r, new Updater.Progress() {
+                        @Override
+                        public void downloaded(final int percent) {
+                            clock.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (!downloading) return;
+                                    updateNoteText = percent < 0 ? "Downloading version " + r.versionName + "…"
+                                            : "Downloading version " + r.versionName + "… " + percent + "%";
+                                    if (page == SETUP) updateSetup();
+                                }
+                            });
+                        }
+                    });
+                } catch (Exception e) {
+                    problem = e.getMessage() == null ? "the download failed" : e.getMessage();
+                }
+                final String error = problem;
+                final java.io.File file = apk;
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        downloading = false;
+                        if (error != null) {
+                            updateNoteText = "Couldn't download the update: " + error + ".";
+                            UsbLog.add("update download failed: " + error);
+                        } else {
+                            try {
+                                Updater.install(getApplicationContext(), file);
+                                updateNoteText = "Follow Android's installer to finish. If it asks, allow installs from Bluetooth+.";
+                                UsbLog.add("update download: v" + r.versionName + " ok, installer opened");
+                            } catch (RuntimeException noInstaller) {
+                                updateNoteText = "This unit has no installer that Bluetooth+ can open.";
+                                UsbLog.add("update installer refused: " + noInstaller.getClass().getSimpleName());
+                            }
+                        }
+                        if (page == SETUP) updateSetup();
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void updateSetup() {
+        appVersion.setText("Bluetooth+ " + versionName());
+        boolean busy = checkingUpdate || downloading;
+        updateButton.setEnabled(!busy && !bt.demo());
+        updateButton.setText(downloading ? "Downloading…"
+                : available != null ? "Install " + available.versionName
+                : checkingUpdate ? "Checking…" : "Check for updates");
+        if (updateNoteText.isEmpty() && available != null) {
+            updateNoteText = "Version " + available.versionName + " is ready to install."
+                    + (available.notes.isEmpty() ? "" : " " + available.notes);
+        }
+        Look.put(updateNote, bt.demo() ? null : updateNoteText);
         // Remembered, so that they can be put back if the unit ever loses them again.
         if (!bt.demo() && bt.unitName() != null) prefs.edit().putString("name", bt.unitName()).apply();
         if (!bt.demo() && bt.pin() != null) prefs.edit().putString("pin", bt.pin()).apply();

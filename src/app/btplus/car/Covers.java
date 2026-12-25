@@ -1,0 +1,257 @@
+package app.btplus.car;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.util.LruCache;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Finds cover pictures: inside a song's file, as a picture beside it, or, only if the person turned
+ * that on, from Apple's public music search.
+ */
+final class Covers {
+    private static final Set<String> BESIDE = new HashSet<String>(Arrays.asList(
+            "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png",
+            "front.jpg", "front.png", "album.jpg", "albumart.jpg", "albumartsmall.jpg"));
+    private static final int LARGEST = 12 << 20, TIMEOUT_MS = 10000, MOST_SAVED = 500;
+    static final String SEARCH = "https://itunes.apple.com/search";
+    /** The address of the search, which tests point at a local server. */
+    private static String search = SEARCH;
+
+    interface Listener {
+        /** The cover, or null when there is none. Called on the main thread. */
+        void onCover(Bitmap cover);
+        /** False once the place that asked shows something else, to skip needless work. */
+        boolean wanted();
+    }
+
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final Handler files = worker("covers"), web = worker("covers-web");
+    private static final Bitmap NONE = Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565);
+    private static final LruCache<String, Bitmap> memory = new LruCache<String, Bitmap>(
+            (int) Math.min(24 << 20, Runtime.getRuntime().maxMemory() / 8)) {
+        @Override
+        protected int sizeOf(String key, Bitmap b) { return b.getByteCount(); }
+    };
+
+    private Covers() {}
+
+    private static Handler worker(String name) {
+        HandlerThread t = new HandlerThread(name, android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        t.start();
+        return new Handler(t.getLooper());
+    }
+
+    static boolean online(Context c) {
+        return c.getSharedPreferences("songs", Context.MODE_PRIVATE).getBoolean("online", false);
+    }
+
+    static void setOnline(Context c, boolean on) {
+        c.getSharedPreferences("songs", Context.MODE_PRIVATE).edit().putBoolean("online", on).apply();
+    }
+
+    /** The cover of a song file. Looks online last, if that is on. */
+    static void ofFile(Context c, SongLibrary.Song s, int size, boolean mayGoOnline, Listener l) {
+        find(c, s.file, s.title, s.artist, size, mayGoOnline, l);
+    }
+
+    /** The cover of a song that plays over Bluetooth, from the matching file or online. */
+    static void ofPlaying(Context c, String title, String artist, int size, Listener l) {
+        SongLibrary.Song s = SongLibrary.get(c).match(title, artist);
+        find(c, s == null ? null : s.file, title, artist, size, true, l);
+    }
+
+    private static void find(Context context, final File file, final String title, final String artist,
+                             final int size, boolean mayGoOnline, final Listener l) {
+        final Context c = context.getApplicationContext();
+        final boolean goOnline = mayGoOnline && online(c) && title != null && artist != null;
+        final String key = file == null ? null : size + "|" + file.getPath() + "|" + file.lastModified();
+        Bitmap ready = key == null ? null : memory.get(key);
+        if (ready != null && ready != NONE) {
+            l.onCover(ready);
+            return;
+        }
+        if (file == null || ready == NONE) {
+            if (goOnline) fromWeb(c, title, artist, size, l);
+            else l.onCover(null);
+            return;
+        }
+        files.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!l.wanted()) return;
+                Bitmap b = null;
+                try {
+                    b = fromFile(file, size);
+                } catch (Throwable unreadable) {
+                    // A broken or huge picture: the record is shown instead.
+                }
+                memory.put(key, b == null ? NONE : b);
+                final Bitmap cover = b;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!l.wanted()) return;
+                        if (cover == null && goOnline) fromWeb(c, title, artist, size, l);
+                        else l.onCover(cover);
+                    }
+                });
+            }
+        });
+    }
+
+    private static Bitmap fromFile(File song, int size) throws IOException {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        byte[] inside = null;
+        try {
+            r.setDataSource(song.getPath());
+            inside = r.getEmbeddedPicture();
+        } catch (RuntimeException noTags) {
+            // There may still be a picture beside it.
+        } finally {
+            close(r);
+        }
+        Bitmap b = inside == null ? null : decode(inside, size);
+        if (b != null) return b;
+        File[] near = song.getParentFile().listFiles();
+        if (near == null) return null;
+        for (File f : near) {
+            if (!BESIDE.contains(f.getName().toLowerCase(Locale.US)) || f.length() > LARGEST) continue;
+            b = decode(read(new FileInputStream(f)), size);
+            if (b != null) return b;
+        }
+        return null;
+    }
+
+    static void close(MediaMetadataRetriever r) {
+        try {
+            r.release();
+        } catch (Exception ignored) {
+            // Nothing is left to free.
+        }
+    }
+
+    /** A picture at about the asked size, so that large covers don't fill the unit's memory. */
+    private static Bitmap decode(byte[] data, int size) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        int smaller = Math.min(o.outWidth, o.outHeight);
+        if (smaller <= 0) return null;
+        o.inSampleSize = 1;
+        while (smaller / (o.inSampleSize * 2) >= size) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        return BitmapFactory.decodeByteArray(data, 0, data.length, o);
+    }
+
+    // ---- Online --------------------------------------------------------------------------
+
+    private static void fromWeb(final Context c, final String title, final String artist, final int size, final Listener l) {
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!l.wanted()) return;
+                Bitmap b = null;
+                try {
+                    byte[] data = saved(c, title, artist);
+                    if (data.length > 0) b = decode(data, size);
+                } catch (Throwable e) {
+                    UsbLog.add("online cover failed: " + e.getClass().getSimpleName());
+                }
+                final Bitmap cover = b;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() { if (l.wanted()) l.onCover(cover); }
+                });
+            }
+        });
+    }
+
+    /** The picture's bytes, kept on the unit after the first time. Empty when Apple has none. */
+    private static byte[] saved(Context c, String title, String artist) throws Exception {
+        File dir = new File(c.getCacheDir(), "covers");
+        File f = new File(dir, Integer.toHexString(SongLibrary.plain(title).hashCode())
+                + Integer.toHexString(SongLibrary.plain(artist).hashCode()));
+        if (f.isFile()) return read(new FileInputStream(f));
+        byte[] data = new byte[0];
+        String address = search(title, artist);
+        if (address != null) data = download(address);
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null && old.length >= MOST_SAVED) for (File o : old) o.delete();
+        File part = new File(dir, "part");
+        FileOutputStream out = new FileOutputStream(part);
+        try {
+            out.write(data);
+        } finally {
+            out.close();
+        }
+        part.renameTo(f);
+        UsbLog.add("online cover: " + (data.length > 0 ? "found" : "none"));
+        return data;
+    }
+
+    private static String search(String title, String artist) throws Exception {
+        String words = URLEncoder.encode(artist + " " + title, "UTF-8");
+        JSONArray all = new JSONObject(new String(download(search + "?media=music&entity=song&limit=10&term=" + words), "UTF-8"))
+                .getJSONArray("results");
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject o = all.getJSONObject(i);
+            String art = o.optString("artworkUrl100");
+            // A wrong cover is worse than none, so both names must fit.
+            if (!art.isEmpty() && SongLibrary.same(title, artist, o.optString("trackName"), o.optString("artistName"))) {
+                return art.replace("100x100", "600x600");
+            }
+        }
+        return null;
+    }
+
+    private static byte[] download(String address) throws IOException {
+        if (!address.startsWith("https://") && search.equals(SEARCH)) throw new IOException("not a safe address");
+        HttpURLConnection h = (HttpURLConnection) new URL(address).openConnection();
+        h.setConnectTimeout(TIMEOUT_MS);
+        h.setReadTimeout(TIMEOUT_MS);
+        try {
+            if (h.getResponseCode() != 200) throw new IOException("the server said " + h.getResponseCode());
+            return read(h.getInputStream());
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    private static byte[] read(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            for (int n; (n = in.read(b)) > 0; ) {
+                out.write(b, 0, n);
+                if (out.size() > LARGEST) throw new IOException("too big");
+            }
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+}

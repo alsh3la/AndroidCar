@@ -1,18 +1,33 @@
 # Bluetooth+
 
 A modern Bluetooth app for Topway (Allwinner T3L) Android car head units: music, phones, calls,
-contacts, and the unit's Bluetooth name and PIN.
+contacts, songs from a USB stick with their covers, and the unit's Bluetooth name and PIN.
 
 ![Music](screenshots/music.png)
 
-**Status: 0.5, early.** Pairing and song titles work on a real unit (Android 8.1, TW2-X). Calls and
-contacts have only been confirmed against a simulated unit so far.
+**Status: 0.6, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+Songs, covers and updates have only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.5.apk](releases/bluetooth-plus-0.5.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.6.apk](releases/bluetooth-plus-0.6.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
+
+## Covers
+
+The unit's Bluetooth sends no pictures. **Songs > Choose a folder** picks a folder of music files,
+and covers come from inside those files or from a `cover.jpg` or `folder.jpg` beside them. A song
+that plays over Bluetooth gets the cover of the file with the same title and artist.
+
+**Setup > Online covers** is off at first. When it is on and the files have no cover, song and
+artist names go to Apple's music search.
+
+## Updates
+
+The app reads [releases/update.txt](releases/update.txt) when it starts: version code, version
+name, APK address, notes. When that is newer, Setup offers to install it. To release a version,
+raise both versions in `AndroidManifest.xml`, build, add the APK to `releases/` and edit that file.
 
 ## Log
 

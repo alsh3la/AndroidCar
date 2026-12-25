@@ -268,6 +268,18 @@ final class BtLink {
         if (demo()) source = BLUETOOTH;
     }
 
+    boolean bluetoothSound() { return source == BLUETOOTH; }
+
+    /** Pauses the phone and gives the speakers back, as the original app does when it is left. */
+    void leaveSound() {
+        if (!open || source != BLUETOOTH && !playing && !soundAsked) return;
+        soundAsked = false;
+        send(MUSIC_KEY, KEY_PAUSE);
+        send(UNIT_SOURCE, 192, BLUETOOTH | 128);
+        send(SCREEN_SOURCE, BLUETOOTH | 128);
+        if (demo()) source = 0;
+    }
+
     void playPause() {
         if (source != BLUETOOTH && !soundAsked) {
             useBluetoothSound();
