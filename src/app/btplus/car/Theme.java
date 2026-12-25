@@ -57,7 +57,7 @@ final class Theme {
 
     static boolean hasWallpaper(Context c) { return wallpaperFile(c).isFile(); }
 
-    private static File wallpaperFile(Context c) { return new File(c.getFilesDir(), "wallpaper"); }
+    static File wallpaperFile(Context c) { return new File(c.getFilesDir(), "wallpaper"); }
 
     /** Keeps a picture from the phone. It goes before the picture of any theme. False when it isn't one. */
     static boolean keepWallpaper(Context c, byte[] b) throws IOException {

@@ -429,7 +429,30 @@ final class Words {
                 "Thin", "رفيع",
                 "Flip cards", "بطاقات",
                 "Accord gauge", "عداد أكورد",
-                "Dial", "عقارب"
+                "Dial", "عقارب",
+                "Private number", "رقم خاص",
+                "Not in your contacts", "ليس في جهات اتصالك",
+                "Gauge sweep", "حركة العداد",
+                "Grim smoke", "دخان Grim",
+                "Take turns", "بالتناوب",
+                "Start animation", "حركة البداية",
+                "Skip the animation", "تخطي الحركة",
+                "Plays before the welcome screen. Play shows the whole start.", "تظهر قبل شاشة الترحيب. زر التشغيل يعرض البداية كاملة.",
+                "Spoken welcome", "ترحيب صوتي",
+                "Says hello, the weather and your next appointment. Everyone in the car hears it.", "يرحب بك ويقول الطقس وموعدك القادم. يسمعه كل من في السيارة.",
+                "Your iPhone makes the voice. It comes by itself when Grim is connected.", "يصنع الآيفون الصوت، ويصل تلقائيًا عند اتصال Grim.",
+                "Setup on the USB stick", "الإعدادات على فلاش USB",
+                "Put a USB stick in to save your setup on it.", "أدخل فلاش USB لحفظ إعداداتك عليه.",
+                "Keeps looks, buttons, favorites, places and switches. Anyone with the stick can read them.", "يحفظ المظهر والأزرار والمفضلة والأماكن والخيارات. يستطيع أي شخص لديه الفلاش قراءتها.",
+                "Last saved: ", "آخر حفظ: ",
+                "Changes are saved by themselves.", "تُحفظ التغييرات تلقائيًا.",
+                "Save now", "احفظ الآن",
+                "Bring back", "استعادة",
+                "Bring back the saved setup?", "استعادة الإعدادات المحفوظة؟",
+                "It replaces the setup you have now.", "ستحل محل إعداداتك الحالية.",
+                "Your setup is on the stick.", "إعداداتك محفوظة على الفلاش.",
+                "The setup couldn't be saved on this stick.", "تعذر حفظ الإعدادات على هذا الفلاش.",
+                "The saved setup couldn't be read. Nothing changed.", "تعذرت قراءة الإعدادات المحفوظة. لم يتغير شيء."
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

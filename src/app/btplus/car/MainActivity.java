@@ -97,6 +97,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
             // The news that the unit woke up can come after this screen is back.
             greet();
+            Voice.tick(MainActivity.this);
             showPosition();
             java.io.File chosen = Videos.takeAsked();
             if (chosen != null) watch(chosen);
@@ -194,17 +195,48 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     /** Once after each start of the car, but never over a call or directions. */
     private void greet() {
-        if (!WelcomeScreen.due(this) || bt.inCall() || Guide.now() != null) return;
-        welcome.show();
+        if (!WelcomeScreen.due() || bt.inCall() || Guide.now() != null) return;
+        startUp();
+    }
+
+    private StartScreen start;
+
+    /** The animation, then the welcome screen, and the voice with them. */
+    private void startUp() {
+        endStart();
+        start = StartScreen.play(this, screen, new StartScreen.Listener() {
+            @Override
+            public void greets() { Voice.welcome(MainActivity.this); }
+
+            @Override
+            public void over() {
+                start = null;
+                idle.touched();
+                if (WelcomeScreen.on(MainActivity.this)) welcome.show();
+                showBars();
+            }
+        });
+        if (start == null) {
+            if (WelcomeScreen.on(this)) welcome.show();
+            Voice.welcome(this);
+        }
         showBars();
+    }
+
+    private void endStart() {
+        if (start != null) start.hide();
+        start = null;
     }
 
     @Override
     protected void onStop() {
         clock.removeCallbacks(tick);
         idle.hide();
+        endStart();
+        Voice.stop();
         welcome.hide();
         video.close();
+        saveSetup();
         bt.stopSearch();
         bt.remove(this);
         library.remove(this);
@@ -517,6 +549,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private void update() {
+        if (bt.inCall()) endStart();
         welcome.update();
         showCaller();
         if (bt.inCall() != callSeen) {
@@ -1051,6 +1084,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(app, look.wide(0));
         updateNote = look.text("", 20, look.accent, false);
         page.addView(updateNote, look.wide(8));
+        addBackup(page);
         TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
         covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
         page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
@@ -1105,6 +1139,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         showBars();
                     }
                 }), greets), look.wide(14));
+        addStart(page);
 
         final String[] bars = {"Off", "Over maps", "Over every app"};
         final TextView bar = action(Words.of(bars[MusicBar.mode(this)]), null);
@@ -1326,6 +1361,119 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                     }
                 })
                 .setPositiveButton(Words.of("Done"), null).show();
+    }
+
+    /** The animation and the voice that go with the welcome screen. */
+    private void addStart(LinearLayout page) {
+        final TextView style = action(Words.of(StartScreen.NAMES[StartScreen.style(this)]), null);
+        style.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int s = (StartScreen.style(MainActivity.this) + 1) % StartScreen.NAMES.length;
+                StartScreen.setStyle(MainActivity.this, s);
+                style.setText(Words.of(StartScreen.NAMES[s]));
+            }
+        });
+        page.addView(look.setting(Words.of("Start animation"), note("Plays before the welcome screen. Play shows the whole start."),
+                action(Words.of("Play"), new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) { startUp(); }
+                }), style), look.wide(14));
+        final String name = Words.of("Spoken welcome");
+        final Toggle speaks = new Toggle(this, look.accent);
+        speaks.show(Voice.on(this), name);
+        speaks.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Voice.turn(MainActivity.this, !Voice.on(MainActivity.this));
+                speaks.show(Voice.on(MainActivity.this), name);
+            }
+        });
+        page.addView(look.setting(name, note(Voice.ready(this) ? "Says hello, the weather and your next appointment. Everyone in the car hears it."
+                : "Your iPhone makes the voice. It comes by itself when Grim is connected."), speaks), look.wide(14));
+    }
+
+    // ---- The setup on the USB stick --------------------------------------------------------
+
+    private void addBackup(LinearLayout page) {
+        final java.io.File there = Backup.find(this);
+        String state = !Backup.stickIsIn(this) ? Words.of("Put a USB stick in to save your setup on it.")
+                : there == null ? Words.of("Keeps looks, buttons, favorites, places and switches. Anyone with the stick can read them.")
+                : Words.of("Last saved: ") + new java.text.SimpleDateFormat("d MMMM, H:mm", Words.arabic() ? new java.util.Locale("ar") : java.util.Locale.ENGLISH)
+                        .format(new java.util.Date(there.lastModified())) + (Backup.automatic(this) ? ". " + Words.of("Changes are saved by themselves.") : "");
+        TextView save = action(Words.of("Save now"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.setEnabled(false);
+                onStick(true);
+            }
+        });
+        TextView back = action(Words.of("Bring back"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // One tap after a reset. A setup in use is only replaced after a question.
+                if (!Backup.automatic(MainActivity.this)) {
+                    onStick(false);
+                    return;
+                }
+                new AlertDialog.Builder(MainActivity.this).setTitle(Words.of("Bring back the saved setup?"))
+                        .setMessage(Words.of("It replaces the setup you have now."))
+                        .setNegativeButton(Words.of("Cancel"), null)
+                        .setPositiveButton(Words.of("Bring back"), new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) { onStick(false); }
+                        }).show();
+            }
+        });
+        save.setVisibility(Backup.stickIsIn(this) ? View.VISIBLE : View.GONE);
+        back.setVisibility(there != null ? View.VISIBLE : View.GONE);
+        page.addView(look.setting(Words.of("Setup on the USB stick"), look.text(state, 20, Look.SOFT, false), back, save), look.wide(14));
+    }
+
+    private void onStick(final boolean save) {
+        final android.content.Context app = getApplicationContext();
+        new Thread("setup") {
+            @Override
+            public void run() {
+                boolean done = false;
+                try {
+                    if (save) Backup.save(app);
+                    else Backup.restore(app);
+                    done = true;
+                } catch (Exception e) {
+                    UsbLog.add("setup " + (save ? "not saved: " : "not brought back: ") + e.getClass().getSimpleName());
+                }
+                final boolean ok = done;
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() { stickDone(save, ok); }
+                });
+            }
+        }.start();
+    }
+
+    private void stickDone(boolean save, boolean ok) {
+        if (save || !ok) {
+            say(save ? ok ? "Your setup is on the stick." : "The setup couldn't be saved on this stick." : "The saved setup couldn't be read. Nothing changed.");
+            if (page == SETUP && !isFinishing()) rebuildSetup();
+            return;
+        }
+        // Many parts read their settings only when the app starts.
+        restarting = true;
+        startActivity(android.content.Intent.makeRestartActivityTask(getComponentName()));
+        Runtime.getRuntime().exit(0);
+    }
+
+    private boolean restarting;
+
+    /** In the background, and only when something changed. */
+    private void saveSetup() {
+        if (restarting || !Backup.automatic(this)) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread("setup") {
+            @Override
+            public void run() { Backup.keepUpToDate(app); }
+        }.start();
     }
 
     private void askName() {

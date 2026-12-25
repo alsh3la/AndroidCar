@@ -1,4 +1,4 @@
-24
-0.24
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.24.apk
-Contacts' pictures fill the screen when they call, five clock styles, and the weather beside the greeting.
+25
+0.25
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.25.apk
+Start animation in two styles, spoken welcome, setup saved on the USB stick, and full call screens for unknown and private numbers.

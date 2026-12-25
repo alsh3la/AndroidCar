@@ -91,12 +91,10 @@ public final class CallService extends Service implements BtLink.Listener {
             return;
         }
         if (card != null && (shownCall != bt.call() || card instanceof CallerPhoto && !((CallerPhoto) card).fits(bt)
-                || !(card instanceof CallerPhoto) && bt.call() == BtLink.INCOMING && bt.secondCaller() == null && Faces.has(this, number()))) hide();
+                || !(card instanceof CallerPhoto) && CallerPhoto.wanted(bt))) hide();
         if (card == null) show();
         write();
     }
-
-    private String number() { return bt.caller() == null ? null : bt.caller().number; }
 
     private void show() {
         shownCall = bt.call();

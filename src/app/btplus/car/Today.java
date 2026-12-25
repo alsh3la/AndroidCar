@@ -15,7 +15,7 @@ import java.util.Locale;
 
 /** The weather and the next appointments, as the iPhone told them last. They are never logged. */
 final class Today {
-    private static final long WEATHER_OLD_MS = 12 * 3600000L, STARTED_MS = 15 * 60000L, AHEAD_MS = 24 * 3600000L;
+    private static final long WEATHER_OLD_MS = 12 * 3600000L, SPOKEN_OLD_MS = 3600000L, STARTED_MS = 15 * 60000L, AHEAD_MS = 24 * 3600000L;
 
     static final class Event {
         String title, place;
@@ -33,6 +33,7 @@ final class Today {
 
     /** {"temp": "19°", "sky": "Clear", "icon": "sun", "events": [{"t": "title", "p": "place", "at": 1766676600000}]} */
     static void keep(Context c, JSONObject o) throws JSONException {
+        o.put("came", System.currentTimeMillis());
         // Without weather in this message, the last one stays until it is old.
         JSONObject before = read(c);
         if (o.has("temp")) {
@@ -74,6 +75,17 @@ final class Today {
 
     /** The same without the words for the sky, for a narrow place. */
     static String temperature(Context c) { return hasWeather(c) ? read(c).optString("temp") + age(c) : null; }
+
+    /** "19°" alone, or null when it isn't known now. */
+    static String degrees(Context c) { return hasWeather(c) ? read(c).optString("temp") : null; }
+
+    static String sky(Context c) { return Words.of(read(c).optString("sky")); }
+
+    /** Whether the spoken news with this version still tells what is true now. */
+    static boolean saysNow(Context c, String version) {
+        long time = System.currentTimeMillis(), age = time - read(c).optLong("came"), until = read(c).optLong("until");
+        return version != null && version.equals(read(c).optString("say", null)) && age >= 0 && age < SPOKEN_OLD_MS && (until == 0 || time < until);
+    }
 
     private static String age(Context c) {
         long hours = (System.currentTimeMillis() - read(c).optLong("told")) / 3600000L;

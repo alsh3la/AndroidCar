@@ -35,10 +35,12 @@ final class Avatar extends View {
         picture = null;
         letters = letters(name);
         circle = letters.isEmpty() ? Look.RAISED
-                : Color.HSVToColor(new float[]{(name.hashCode() & 0x7fffffff) % 360, 0.45f, 0.55f});
+                : color(name);
         sign = Signs.PERSON;
         invalidate();
     }
+
+    static int color(String name) { return Color.HSVToColor(new float[]{(name.hashCode() & 0x7fffffff) % 360, 0.45f, 0.55f}); }
 
     void showSign(int which, int color) {
         picture = null;

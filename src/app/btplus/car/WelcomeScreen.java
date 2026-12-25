@@ -60,13 +60,13 @@ final class WelcomeScreen {
     static void woke() { wokeAt = SystemClock.elapsedRealtime(); }
 
     /** True once after the car started. */
-    static boolean due(Context c) {
+    static boolean due() {
         long now = SystemClock.elapsedRealtime();
         // A greeting long after the start would only be in the way.
         boolean d = wokeAt > 0 && now - wokeAt < WOKE_MS || !greeted && now < STARTED_MS;
         greeted = true;
         wokeAt = 0;
-        return d && on(c);
+        return d;
     }
 
     boolean showing() { return cover != null; }

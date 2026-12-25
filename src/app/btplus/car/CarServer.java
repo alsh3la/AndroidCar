@@ -141,6 +141,7 @@ final class CarServer {
         prefs().edit().remove("tokens").apply();
         Today.forget(context);
         Faces.clear(context);
+        Voice.forget(context);
         library = null;
         redraw();
     }
@@ -472,6 +473,7 @@ final class CarServer {
             tellBattery(asked.get("battery"), asked.containsKey("charging"));
             return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
         }
+        if (what.equals("GET /voice")) return Voice.wishes(context);
         if (what.equals("GET /faces")) return Faces.list(context);
         if (what.equals("DELETE /faces")) {
             if (asked.get("id") == null) Faces.clear(context);
@@ -520,6 +522,12 @@ final class CarServer {
                     }
                 }
             });
+            return "{}";
+        }
+        if (what.equals("PUT /voice")) {
+            if (!Voice.isPart(asked.get("part")) || asked.get("v") == null) throw new Refused(400, "unknown part");
+            if (length > LARGEST_LYRICS) throw new Refused(413, "too big");
+            Voice.keep(context, asked.get("part"), asked.get("v"), in, length);
             return "{}";
         }
         if (what.equals("PUT /faces")) {
