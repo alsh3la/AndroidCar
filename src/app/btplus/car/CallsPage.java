@@ -64,7 +64,10 @@ final class CallsPage {
             shownLists = -1;
             if (bt.inCall()) buildCall();
             else if (bt.connected()) buildIdle();
-            else root.addView(look.text(Words.of("Connect a phone to make calls. Choose one on the Phones page."),
+            else root.addView(look.text(Words.of(
+                    bt.nwd() ? "Connect your phone in the unit's original Bluetooth app to make calls."
+                    : !bt.demo() && !TopwayChannel.present() ? "Calls need this unit's Bluetooth, which isn't supported yet. To help add it, open Setup > Bluetooth and save a unit report to a USB stick."
+                    : "Connect a phone to make calls. Choose one on the Phones page."),
                         28, Look.SOFT, false), look.wide(0));
         }
         tick();

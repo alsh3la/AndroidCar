@@ -735,8 +735,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             heading = Words.of("Starting Bluetooth…");
             line = "";
         } else if (!bt.open()) {
-            heading = noModule() ? Words.of("This isn't a Topway unit") : Words.of("Can't reach this unit's Bluetooth");
-            line = noModule() ? Words.of("Try the demo to look around.") : Words.of("The original Bluetooth app still works.");
+            heading = noModule() ? Words.of("This unit's Bluetooth isn't supported yet") : Words.of("Can't reach this unit's Bluetooth");
+            line = noModule() ? Words.of("Songs, videos and maps still work.") : Words.of("The original Bluetooth app still works.");
         } else if (!bt.connected()) {
             heading = Words.of("No phone connected");
             line = Words.of("Connect one to play music.");
@@ -777,8 +777,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             musicAction.setVisibility(View.GONE);
         } else {
             musicAction.setVisibility(View.VISIBLE);
-            musicAction.setText(bt.open() ? Words.of("Choose a phone") : noModule() ? Words.of("Start demo") : Words.of("Open original app"));
-            musicAction.setOnClickListener(bt.open() ? new View.OnClickListener() {
+            musicAction.setText(bt.open() ? Words.of(bt.nwd() ? "Open original app" : "Choose a phone") : noModule() ? Words.of("Start demo") : Words.of("Open original app"));
+            musicAction.setOnClickListener(bt.open() && !bt.nwd() ? new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { MainActivity.this.open(PHONES); }
             } : noModule() ? new View.OnClickListener() {
@@ -790,7 +790,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     /** True on a phone or a simulator, where only the demo can run. */
-    private boolean noModule() { return !bt.demo() && !TopwayChannel.present(); }
+    private boolean noModule() { return !bt.demo() && !TopwayChannel.present() && !NwdChannel.present(); }
 
     private void showPosition() {
         if (page != MUSIC || times == null) return;
@@ -859,10 +859,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void updatePhones() {
         Look.put(phonesNotice, bt.open() ? bt.notice() : null);
-        searchButton.setEnabled(bt.open());
-        searchButton.setAlpha(bt.open() ? 1f : 0.35f);
+        boolean search = bt.open() && !bt.nwd();
+        searchButton.setEnabled(search);
+        searchButton.setAlpha(search ? 1f : 0.35f);
         searchButton.setText(bt.searching() ? Words.of("Stop searching") : Words.of("Search for phones"));
         searchHint.setText(!bt.open() ? Words.of("Bluetooth control isn't available. See Setup.")
+                : bt.nwd() ? Words.of("On this unit, connect your phone in the original Bluetooth app.")
                 : bt.unitName() == null ? Words.of("Open Bluetooth settings on your phone first.")
                 : Words.of("Open Bluetooth settings on your phone. This unit is called \"") + bt.unitName() + "\".");
 
@@ -1121,6 +1123,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         check.addView(action(Words.of("Open original app"), openFactoryApp), look.at(WRAP, look.px(64), 0, 0, 0));
         page.addView(check, look.wide(10));
 
+        final TextView reportNote = note("For a unit that isn't fully supported: copies its Bluetooth apps and a list of its parts. No names, numbers or PIN.");
+        page.addView(look.setting(Words.of("Unit report"), reportNote, action(Words.of("Save to USB"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { saveReport(v, reportNote); }
+        })), look.wide(14));
+
         checkState = look.text("", 20, Look.TEXT, false);
         checkState.setLineSpacing(0, 1.2f);
         page.addView(checkState, look.wide(12));
@@ -1169,6 +1177,38 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
         page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
         return parts.view();
+    }
+
+    private void saveReport(final View button, final TextView note) {
+        final java.io.File stick = UsbLog.stick();
+        if (stick == null) {
+            note.setText(Words.of("Plug in a USB stick first."));
+            return;
+        }
+        button.setEnabled(false);
+        note.setText(Words.of("Saving… Leave the USB stick in."));
+        final android.content.Context app = getApplicationContext();
+        new Thread("unit-report") {
+            @Override
+            public void run() {
+                String said;
+                try {
+                    int apps = UnitReport.save(app, stick);
+                    said = Words.of("Saved. Apps copied: ") + apps + "\n" + new java.io.File(stick, UnitReport.FOLDER).getPath();
+                } catch (Exception e) {
+                    UsbLog.add("unit report FAILED: " + e.getClass().getSimpleName());
+                    said = Words.of("Couldn't save the report: ") + e.getMessage();
+                }
+                final String result = said;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        button.setEnabled(true);
+                        note.setText(result);
+                    }
+                });
+            }
+        }.start();
     }
 
     private void rebuildSetup() {
@@ -1888,7 +1928,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         DisplayMetrics m = getResources().getDisplayMetrics();
         String system = TopwayChannel.property("ro.tw.version");
         StringBuilder s = new StringBuilder();
-        s.append("Control channel: ").append(TopwayChannel.present() ? "found" : "not on this unit")
+        s.append("Control channel: ").append(TopwayChannel.present() ? "found" : NwdChannel.present() ? "NWD service" : "not on this unit")
                 .append(TopwayChannel.moduleInUse() ? "" : ", but this unit uses Android's Bluetooth");
         s.append("\nLink: ").append(bt.opening() ? "opening" : bt.open() ? "open" : "closed")
                 .append(bt.error() == null ? "" : " (" + bt.error() + ")");
@@ -1927,6 +1967,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         @Override
         public void onClick(View v) {
             Intent i = getPackageManager().getLaunchIntentForPackage(OriginalApp.PACKAGE);
+            for (String screen : NwdChannel.SCREENS) if (i == null) i = getPackageManager().getLaunchIntentForPackage(screen);
             try {
                 if (i == null) throw new IllegalStateException();
                 startActivity(i);

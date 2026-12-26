@@ -12,7 +12,7 @@ OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 mkdir -p out "$OUT/all"
 # Extends one of Android's classes, so it is built against the plain Android like the app.
 javac -nowarn -d "$OUT/all" -cp "$ANDROID" t/StickProvider.java || exit 1
-javac -nowarn -d "$OUT/all" -cp "$OUT/all:$(ls "$SDK"/*-14-*.jar | head -1):$CP" $(find t android androidx -name '*.java' ! -name StickProvider.java) || exit 1
+javac -nowarn -d "$OUT/all" -cp "$OUT/all:$(ls "$SDK"/*-14-*.jar | head -1):$CP" $(find t android androidx com -name '*.java' ! -name StickProvider.java) || exit 1
 # Lets the tests use the app's real manifest, layouts and pictures.
 mkdir -p "$OUT/all/com/android/tools"
 printf 'android_merged_manifest=%s\nandroid_resource_apk=%s\nandroid_custom_package=app.btplus.car\n' \
@@ -22,6 +22,7 @@ cp -r "$OUT/all" "$OUT/sim" && rm -rf "$OUT/sim/android/tw"
 run() { java -Drobolectric.offline=true -Drobolectric.dependency.dir="$SDK" -cp "$OUT/$1:$CP" "${@:2}" 2>&1 | grep -E ' ok=|Error|UiTest.java'; }
 run all t.One calls normal & run all t.One callKeys callSpeed & run all t.One alone names log & run all t.One android81 unreachable &
 run all t.One big small demo & run all t.One original update & run all t.One songs online & run all t.One extras demoFiles & run all t.One stickReady lyricFiles & run all t.One home panels callOver & run all t.One keys idle clocks & run all t.One flac polish &
+run sim t.OneNwd nwd report notTheUnits &
 run all t.One link grim phoneSongs map fromPhone & run sim t.Two sim & run all t.One guide speed bar autoStart mapLinks savedCovers savedOnStick &
 wait
 # These need a fresh start and the port of the phone link, so they run one after the other.

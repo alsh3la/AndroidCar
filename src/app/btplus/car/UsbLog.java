@@ -45,7 +45,8 @@ final class UsbLog {
         } catch (Exception unknown) {
             // The log is still useful without it.
         }
-        add("==== Bluetooth+ " + version + " started, SDK " + Build.VERSION.SDK_INT + ", "
+        add("==== Bluetooth+ " + version + " started, " + Build.MODEL + ", SDK " + Build.VERSION.SDK_INT + ", "
+                + (NwdChannel.present() ? "NWD service, " : "")
                 + TopwayChannel.property("ro.tw.version") + ", original app "
                 + (OriginalApp.off(c) ? "off" : "on"));
         final Context app = c.getApplicationContext();
@@ -119,7 +120,7 @@ final class UsbLog {
     }
 
     /** The app's own folder on the first removable drive: Android lets an app write there. */
-    private static File stick() {
+    static File stick() {
         for (File f : context.getExternalFilesDirs(null)) {
             if (f == null) continue;
             try {

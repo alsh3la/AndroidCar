@@ -102,20 +102,25 @@ final class BtLink {
     private static BtLink instance;
 
     static BtLink get() {
-        if (instance == null) instance = new BtLink(new TopwayChannel());
+        if (instance == null) instance = new BtLink(real());
         return instance;
+    }
+
+    /** The line to this unit's own Bluetooth. */
+    private static Channel real() {
+        return !TopwayChannel.present() && NwdChannel.present() ? new NwdChannel() : new TopwayChannel();
     }
 
     /** Swaps the real module for the demo, or back. Listeners must be added again. */
     static BtLink setDemo(boolean on) {
         final BtLink old = instance;
-        if (old != null && old.demo()) {
+        if (old != null && (old.demo() || old.nwd())) {
             old.worker.post(new Runnable() {
                 @Override
-                public void run() { ((DemoChannel) old.channel).close(); }
+                public void run() { old.channel.close(); }
             });
         }
-        instance = new BtLink(on ? new DemoChannel() : new TopwayChannel());
+        instance = new BtLink(on ? new DemoChannel() : real());
         return instance;
     }
 
@@ -125,6 +130,9 @@ final class BtLink {
     }
 
     boolean demo() { return channel instanceof DemoChannel; }
+
+    /** True on NWD units, where new phones are paired in the unit's own app. */
+    boolean nwd() { return channel instanceof NwdChannel; }
 
     private final Channel channel;
     private final Handler worker;
@@ -912,7 +920,7 @@ final class BtLink {
         public void run() { start(); }
     };
 
-    private boolean yields() { return open && !alone && !demo(); }
+    private boolean yields() { return open && !alone && channel instanceof TopwayChannel; }
 
     private void setSource(int now) {
         soundAsked = false;

@@ -1,20 +1,21 @@
 # Bluetooth+
 
-A modern Bluetooth app for Topway (Allwinner T3L) Android car head units: music, phones, calls,
+A modern Bluetooth app for Topway (Allwinner T3L) Android car head units, with early, untested support for NWD units: music, phones, calls,
 contacts, songs from a USB stick with their covers, a driving screen, a home screen widget, and the
 unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.31, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.32, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.31.apk](releases/bluetooth-plus-0.31.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.32.apk](releases/bluetooth-plus-0.32.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
-3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
+3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
+   On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
    After a folder is picked on the Songs page, the demo plays the songs in it.
 
 ## Covers

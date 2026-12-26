@@ -1,4 +1,4 @@
-31
-0.31
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.31.apk
-Fixes a freeze after calls. Calling and hanging up show on the screen at once.
+32
+0.32
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.32.apk
+First support for NWD units (early, not tried on a real one yet), and a unit report for other units in Setup > Bluetooth. Nothing changes on Topway units.
