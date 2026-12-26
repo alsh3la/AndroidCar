@@ -2,7 +2,6 @@ package app.btplus.car;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 
 /**
  * Notes in the USB log when the screen doesn't react, and what held it. It asks the main thread
@@ -12,7 +11,7 @@ final class ScreenWatch extends Thread {
     private static final long EVERY_MS = 1000, STUCK_MS = 1500, AGAIN_MS = 5000;
     private static final int LINES = 14;
 
-    private static ScreenWatch now;
+    private static ScreenWatch running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean ended, answered;
@@ -27,36 +26,39 @@ final class ScreenWatch extends Thread {
     }
 
     static void begin() {
-        if (now != null) return;
-        now = new ScreenWatch();
-        now.start();
+        if (running != null) return;
+        running = new ScreenWatch();
+        running.start();
     }
 
     static void end() {
-        if (now == null) return;
-        now.ended = true;
-        now.interrupt();
-        now = null;
+        if (running == null) return;
+        running.ended = true;
+        running.interrupt();
+        running = null;
     }
 
     @Override
     public void run() {
         while (!ended) {
             answered = false;
-            long from = SystemClock.uptimeMillis(), next = STUCK_MS;
+            long from = now(), next = STUCK_MS;
             main.post(sign);
             while (!answered && !ended) {
                 rest(50);
-                long since = SystemClock.uptimeMillis() - from;
+                long since = now() - from;
                 if (answered || ended || since < next) continue;
                 next = since + AGAIN_MS;
                 UsbLog.add("screen stuck for " + since + " ms at" + place());
             }
-            long took = SystemClock.uptimeMillis() - from;
+            long took = now() - from;
             if (answered && took >= STUCK_MS) UsbLog.add("screen back after " + took + " ms");
             rest(EVERY_MS);
         }
     }
+
+    /** Stands still while the unit sleeps, so a sleep is not taken for a freeze. */
+    private static long now() { return System.nanoTime() / 1000000; }
 
     private void rest(long ms) {
         try {
