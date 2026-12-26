@@ -152,7 +152,7 @@ final class AppsPage {
     }
 
     /** Called every second. */
-    void tick() { time.setText(DrivePage.clock(context)); }
+    void tick() { Look.say(time, DrivePage.clock(context)); }
 
     /** An app's icon over its name. */
     static LinearLayout tile(Look look, float size) {

@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -24,12 +25,13 @@ import java.util.Locale;
 final class UsbLog {
     static final String FILE = "bluetooth-plus-log.txt";
     private static final int MOST_WAITING = 4000;
-    private static final long WRITE_EVERY_MS = 2000, LARGEST_FILE = 2 << 20;
+    private static final long WRITE_EVERY_MS = 2000, LOOK_EVERY_MS = 10000, LARGEST_FILE = 2 << 20;
 
     private static final List<String> waiting = new ArrayList<String>();
     private static Context context;
     private static Handler writer;
     private static volatile String status = "starting";
+    private static volatile boolean noStick;
 
     private UsbLog() {}
 
@@ -63,9 +65,20 @@ final class UsbLog {
             }
         });
         writer.post(new Runnable() {
+            private long looked = -LOOK_EVERY_MS;
+
             @Override
             public void run() {
-                write();
+                // Asking for the stick wakes other parts of Android, so without news it is asked for less often.
+                long now = SystemClock.elapsedRealtime();
+                boolean news;
+                synchronized (waiting) {
+                    news = !waiting.isEmpty();
+                }
+                if (news && !noStick || now - looked >= LOOK_EVERY_MS) {
+                    looked = now;
+                    write();
+                }
                 writer.postDelayed(this, WRITE_EVERY_MS);
             }
         });
@@ -84,6 +97,7 @@ final class UsbLog {
 
     private static synchronized void write() {
         File folder = stick();
+        noStick = folder == null;
         if (folder == null) {
             status = "waiting for a USB stick";
             return;

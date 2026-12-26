@@ -6,7 +6,7 @@ public class NwdTest extends SimTest {
   com.bt.BTFeature.Fake bt=new com.bt.BTFeature.Fake(); Application app; Activity a;
   @Override public void sim() {}
   void clear(String c,String f) throws Exception { java.lang.reflect.Field x=Class.forName("app.btplus.car."+c).getDeclaredField(f); x.setAccessible(true); x.set(null,null); }
-  void unit(boolean system) throws Exception { clear("BtLink","instance"); clear("UsbLog","context"); app=RuntimeEnvironment.getApplication(); ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+  void unit(boolean system) throws Exception { java.lang.reflect.Method end=Class.forName("app.btplus.car.ScreenWatch").getDeclaredMethod("end"); end.setAccessible(true); end.invoke(null); /* the last test's one waits for an answer that was thrown away with that test */ clear("BtLink","instance"); clear("UsbLog","context"); app=RuntimeEnvironment.getApplication(); ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
     for(String n:new String[]{"com.bt.bc03","com.nwd.android.phone","com.shop.game"}){ PackageInfo p=new PackageInfo(); p.packageName=n; p.versionName="2.2.1"; p.applicationInfo=new ApplicationInfo(); p.applicationInfo.packageName=n; p.applicationInfo.enabled=true; if(system&&!n.contains("game")) p.applicationInfo.flags=ApplicationInfo.FLAG_SYSTEM;
       File d=new File(app.getCacheDir(),n); d.mkdirs(); File f=new File(d,"base.apk"); try(FileOutputStream o=new FileOutputStream(f)){ o.write(n.getBytes()); } p.applicationInfo.sourceDir=p.applicationInfo.publicSourceDir=f.getPath(); pm.installPackage(p); }
     ComponentName s=new ComponentName("com.bt.bc03","com.bt.bc03.BTService"); pm.addServiceIfNotPresent(s); pm.addIntentFilterForService(s,new IntentFilter("com.bt.ACTION_START_SERVICE"));

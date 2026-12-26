@@ -162,7 +162,7 @@ final class HomePage {
         if (full == null) return;
         // The words for the sky go first when the line is too short. The picture says the same.
         boolean fits = weather.getWidth() == 0 || weather.getPaint().measureText(full) <= weather.getWidth();
-        weather.setText(fits ? full : Today.temperature(context));
+        Look.say(weather, fits ? full : Today.temperature(context));
         String icon = Today.icon(context);
         if (icon.equals(skyShown)) return;
         skyShown = icon;
@@ -200,7 +200,7 @@ final class HomePage {
 
     void update() {
         String song = NowPlaying.title(context);
-        title.setText(song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
+        Look.say(title, song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
         Look.put(artist, song == null ? null : NowPlaying.artist(context));
         boolean on = NowPlaying.playing(context);
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);
@@ -214,7 +214,7 @@ final class HomePage {
     void tick() {
         clock.tick();
         showWeather();
-        date.setText(DrivePage.day());
+        Look.say(date, DrivePage.day());
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);
         boolean known = NowPlaying.title(context) != null && at >= 0 && length > 0;
         progress.setVisibility(known ? View.VISIBLE : View.INVISIBLE);

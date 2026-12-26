@@ -814,9 +814,12 @@ final class BtLink {
                 break;
             case SONG_TIME:
                 placesHeard++;
+                boolean known = positionMs >= 0 && lengthMs == Math.max(0, m.arg2);
                 positionMs = Math.max(0, m.arg1);
                 positionAt = SystemClock.elapsedRealtime();
                 lengthMs = Math.max(0, m.arg2);
+                // Comes every second. The pages read the place by themselves, so nothing else has to follow.
+                if (known) return;
                 break;
             default:
                 break;

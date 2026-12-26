@@ -9,4 +9,12 @@ public final class CarApp extends Application {
         super.onCreate();
         NwdChannel.look(this);
     }
+
+    /** Another app came to the front, or the unit is short of memory. A heavy map needs it more. */
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND || level == TRIM_MEMORY_RUNNING_CRITICAL) Covers.trim(0);
+        else if (level == TRIM_MEMORY_UI_HIDDEN || level == TRIM_MEMORY_RUNNING_LOW) Covers.trim(Covers.IN_BACKGROUND);
+    }
 }

@@ -113,6 +113,11 @@ final class Look {
         t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
     }
 
+    /** For words that are looked at again and again: writing the same ones would lay out the page anew. */
+    static void say(TextView t, CharSequence words) {
+        if (!TextUtils.equals(t.getText(), words == null ? "" : words)) t.setText(words);
+    }
+
     static void oneLine(TextView t) {
         // Not setSingleLine: it lays right-to-left text out far off to the side.
         t.setMaxLines(1);
@@ -172,7 +177,7 @@ final class Look {
     }
 
     static void put(TextView t, String words) {
-        t.setText(words);
+        say(t, words);
         t.setVisibility(TextUtils.isEmpty(words) ? View.GONE : View.VISIBLE);
     }
 

@@ -166,8 +166,8 @@ final class DrivePage {
         int now = Speed.now(context);
         speedBox.setVisibility(now < 0 ? View.GONE : View.VISIBLE);
         if (now < 0) return;
-        speed.setText(String.format(Locale.US, "%d", now));
-        unit.setText(Words.of(Speed.miles(context) ? "mph" : "km/h"));
+        Look.say(speed, String.format(Locale.US, "%d", now));
+        Look.say(unit, Words.of(Speed.miles(context) ? "mph" : "km/h"));
     }
 
     private void askStop() {
@@ -209,7 +209,7 @@ final class DrivePage {
             by = file != null ? file.artist : phone != null ? phone[1] : null;
         }
         again.setVisibility(waits && song != null ? View.VISIBLE : View.GONE);
-        title.setText(song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
+        Look.say(title, song != null ? song : Words.of(BtLink.get().connected() ? "Ready to play" : "No phone connected"));
         Look.put(artist, song == null ? null : by);
         boolean on = NowPlaying.playing(context);
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);
@@ -228,8 +228,8 @@ final class DrivePage {
 
     /** Called every second. */
     void tick() {
-        time.setText(clock(context));
-        date.setText(day());
+        Look.say(time, clock(context));
+        Look.say(date, day());
         showSpeed();
         showGuide();
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);

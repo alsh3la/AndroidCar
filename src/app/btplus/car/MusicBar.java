@@ -126,7 +126,7 @@ public final class MusicBar extends Service implements BtLink.Listener, SongPlay
         cover.show(song, NowPlaying.artist(this), NowPlaying.file(this));
         AutoStart.remember(this);
         if (small) return;
-        title.setText(song != null ? song : Words.of("Ready to play"));
+        Look.say(title, song != null ? song : Words.of("Ready to play"));
         Look.put(artist, song == null ? null : NowPlaying.artist(this));
         boolean on = NowPlaying.playing(this);
         play.set(on ? IconButton.PAUSE : IconButton.PLAY, Words.of(on ? "Pause" : "Play"), look.accent, Look.ON_ACCENT);

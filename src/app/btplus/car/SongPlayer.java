@@ -75,7 +75,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     /** True while a song plays or is about to. */
     boolean playing() { return wanted; }
     String problem() { return problem; }
-    long positionMs() { return ready ? player.getCurrentPosition() : resumeAt; }
+    long positionMs() { return ready ? Math.max(0, Math.min(player.getCurrentPosition() + shift, player.getDuration())) : resumeAt; }
     long lengthMs() { return ready ? Math.max(0, player.getDuration()) : resumeAt > 0 ? resumeLength : 0; }
 
     void play(List<SongLibrary.Song> songs, int index) {
@@ -132,9 +132,30 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
     }
 
     void seek(long ms) {
-        if (ready) player.seekTo((int) ms);
+        if (ready) go(ms);
         else if (resumeAt > 0) resumeAt = Math.max(1, ms);
         changed();
+    }
+
+    /** How far the player's own time is off since the last move, and how many moves there were. */
+    private long shift;
+    private int moves;
+
+    private void go(final long ms) {
+        player.seekTo((int) ms);
+        shift = 0;
+        final int move = ++moves;
+        final File f = song().file;
+        new Thread("song-clock") {
+            @Override
+            public void run() {
+                final long off = Mp3Clock.shift(f, ms);
+                if (off != 0) clock.post(new Runnable() {
+                    @Override
+                    public void run() { if (move == moves) shift = off; }
+                });
+            }
+        }.start();
     }
 
     void pause() {
@@ -186,6 +207,8 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
 
     private void release() {
         ready = false;
+        shift = 0;
+        moves++;
         if (player == null) return;
         player.release();
         player = null;
@@ -234,7 +257,7 @@ final class SongPlayer implements BtLink.Listener, AudioManager.OnAudioFocusChan
         if (p != player) return;
         ready = true;
         failures = 0;
-        if (resumeAt > 0) player.seekTo((int) resumeAt);
+        if (resumeAt > 0) go(resumeAt);
         resumeAt = 0;
         if (wanted) player.start();
         changed();

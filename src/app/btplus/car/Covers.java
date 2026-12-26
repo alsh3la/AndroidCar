@@ -61,7 +61,13 @@ final class Covers {
         protected int sizeOf(String key, Bitmap b) { return b.getByteCount(); }
     };
 
+    /** Enough for the floating bar and the last few songs. */
+    static final int IN_BACKGROUND = 3 << 20;
+
     private Covers() {}
+
+    /** Gives memory back to the app in front. What is needed again is read from the unit's own copies. */
+    static void trim(int bytes) { memory.trimToSize(bytes); }
 
     private static Handler worker(String name) {
         HandlerThread t = new HandlerThread(name, android.os.Process.THREAD_PRIORITY_BACKGROUND);

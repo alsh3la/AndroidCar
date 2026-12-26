@@ -44,6 +44,8 @@ final class LyricsBox {
         this.look = look;
         this.phoneOnly = phoneOnly;
         column = look.column();
+        // The line that is sung grows over the space beside it.
+        column.setClipToPadding(false);
         view = new ScrollView(look.context);
         view.setVerticalScrollBarEnabled(false);
         view.setBackground(look.round(0xD9000000, 26));
@@ -114,6 +116,9 @@ final class LyricsBox {
         });
     }
 
+    /** Long lines are smaller, so that the one that is sung fits between the faded edges. */
+    private static float size(String words) { return words.length() > 120 ? 20 : words.length() > 60 ? 24 : 28; }
+
     private void show() {
         button.setVisibility(lyrics == null ? apart ? View.INVISIBLE : View.GONE : View.VISIBLE);
         button.set(open ? Signs.COVER : Signs.LYRICS, open ? Words.of("Cover") : Words.of("Lyrics"),
@@ -126,7 +131,7 @@ final class LyricsBox {
         int side = look.px(34), room = lyrics.timed ? look.px(190) : look.px(24);
         column.setPadding(side, room, side, room);
         for (Lyrics.Line l : lyrics.lines) {
-            TextView t = look.text(l.words.isEmpty() ? "\u266A" : l.words, 28, lyrics.timed ? WAITING : 0xFFFFFFFF, true);
+            TextView t = look.text(l.words.isEmpty() ? "\u266A" : l.words, size(l.words), lyrics.timed ? WAITING : 0xFFFFFFFF, true);
             t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             t.setGravity(Gravity.CENTER);
             if (!lyrics.timed && l.words.isEmpty()) t.setText("");
@@ -134,6 +139,8 @@ final class LyricsBox {
         }
         view.scrollTo(0, 0);
         move();
+        main.removeCallbacks(step);
+        main.postDelayed(step, STEP_MS);
     }
 
     private void move() {
@@ -168,8 +175,9 @@ final class LyricsBox {
     private final Runnable step = new Runnable() {
         @Override
         public void run() {
-            move();
-            main.postDelayed(this, STEP_MS);
+            boolean seen = lyrics != null && lyrics.timed && view.isShown() && view.getWindowVisibility() == View.VISIBLE;
+            if (seen) move();
+            main.postDelayed(this, seen ? STEP_MS : 5 * STEP_MS);
         }
     };
 }

@@ -171,7 +171,7 @@ public final class CallService extends Service implements BtLink.Listener {
         BtLink.Person p = bt.caller();
         if (who != null) who.setText(p == null ? Words.of("Unknown caller") : p.label());
         if (face != null) face.show(p);
-        if (state != null) state.setText(CallsPage.stateText(bt));
+        if (state != null) Look.say(state, CallsPage.stateText(bt));
     }
 
     private void hide() {

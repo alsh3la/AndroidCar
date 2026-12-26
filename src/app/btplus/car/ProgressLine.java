@@ -40,8 +40,11 @@ final class ProgressLine extends View {
 
     void setPart(float p) {
         if (dragging) return;
-        part = Math.max(0, Math.min(1, p));
-        invalidate();
+        float now = Math.max(0, Math.min(1, p));
+        // In a long song a second is less than a dot on the screen.
+        boolean seen = Math.round(now * getWidth()) != Math.round(part * getWidth());
+        part = now;
+        if (seen) invalidate();
     }
 
     private float edge() { return thick * 1.6f; }

@@ -113,8 +113,8 @@ final class SongsPage {
         if (list == null || player.song() == null) return;
         long length = player.lengthMs(), at = Math.min(player.positionMs(), length);
         progress.setPart(length > 0 ? (float) at / length : 0);
-        elapsed.setText(MainActivity.clockText(at));
-        total.setText(MainActivity.clockText(length));
+        Look.say(elapsed, MainActivity.clockText(at));
+        Look.say(total, MainActivity.clockText(length));
     }
 
     // ---- Songs ---------------------------------------------------------------------------

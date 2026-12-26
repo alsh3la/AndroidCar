@@ -252,7 +252,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         player.remove(this);
         CallService.screenChanged(false);
         ScreenWatch.end();
-        if (!isChangingConfigurations()) MusicBar.left(this);
+        if (!isChangingConfigurations()) {
+            MusicBar.left(this);
+            Covers.trim(Covers.IN_BACKGROUND);
+        }
         super.onStop();
     }
 
@@ -618,11 +621,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         AutoStart.remember(this);
         NowPlaying.remember(this);
         String name = bt.phoneName();
-        phoneStatus.setText(bt.connected() ? (name == null ? Words.of("Phone connected") : name)
-                : bt.connecting() != null ? Words.of("Connecting…") : bt.open() ? Words.of("No phone") : "");
-        if (bt.demo()) phoneStatus.setText(Words.of("Demo: ") + phoneStatus.getText());
+        String status = bt.connected() ? (name == null ? Words.of("Phone connected") : name)
+                : bt.connecting() != null ? Words.of("Connecting…") : bt.open() ? Words.of("No phone") : "";
+        if (bt.demo()) status = Words.of("Demo: ") + status;
         String battery = CarServer.get(this).battery();
-        if (battery != null && bt.connected()) phoneStatus.setText(phoneStatus.getText() + "   " + battery);
+        if (battery != null && bt.connected()) status += "   " + battery;
+        Look.say(phoneStatus, status);
         phoneStatus.setTextColor(bt.connected() ? Look.TEXT : Look.SOFT);
         if (bt.connected() != statusSign || phoneStatus.getCompoundDrawablePadding() == 0) {
             statusSign = bt.connected();
@@ -746,7 +750,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             heading = song ? bt.title() : Words.of("Ready to play");
             line = song ? bt.artist() : Words.of("Press play to start your music.");
         }
-        title.setText(heading);
+        Look.say(title, heading);
         Look.put(artist, line);
         Look.put(album, song ? bt.album() : null);
         cover.show(song ? bt.title() : null, bt.artist(), null);
@@ -802,8 +806,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         if (!known) return;
         progress.setSeeker(CarServer.get(this).seeker());
         progress.setPart((float) at / length);
-        elapsed.setText(clockText(at));
-        total.setText(clockText(length));
+        Look.say(elapsed, clockText(at));
+        Look.say(total, clockText(length));
     }
 
     static String clockText(long ms) {
