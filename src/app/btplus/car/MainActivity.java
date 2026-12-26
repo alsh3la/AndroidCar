@@ -178,6 +178,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         bt.add(this);
         if (!bt.demo()) CallService.follow(this);
         CallService.screenChanged(true);
+        ScreenWatch.begin();
         MusicBar.back(this);
         AutoStart.watch(this);
         library.add(this);
@@ -250,6 +251,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         library.remove(this);
         player.remove(this);
         CallService.screenChanged(false);
+        ScreenWatch.end();
         if (!isChangingConfigurations()) MusicBar.left(this);
         super.onStop();
     }
@@ -752,7 +754,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         // Only songs that are on the stick too can be favorites.
         star.setVisibility(file == null ? View.INVISIBLE : View.VISIBLE);
         if (file != null) {
-            final boolean favorite = library.favorites().contains(file);
+            final boolean favorite = library.isFavorite(file);
             star.set(favorite ? Signs.STAR : Signs.STAR_EMPTY, Words.of(favorite ? "Remove from favorites: " : "Add to favorites: ") + file.title,
                     0, favorite ? look.accent : Look.SOFT);
             star.setOnClickListener(new View.OnClickListener() {

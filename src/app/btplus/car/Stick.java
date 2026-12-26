@@ -41,7 +41,10 @@ final class Stick {
 
     static File child(File folder, String name) {
         File[] all = folder == null ? null : folder.listFiles();
-        if (all != null) for (File f : all) if (f.isDirectory() && f.getName().equalsIgnoreCase(name)) return f;
+        if (all != null) for (File f : all) {
+            // The name first: asking a slow stick about every file takes seconds.
+            if (f.getName().equalsIgnoreCase(name) && f.isDirectory()) return f;
+        }
         return null;
     }
 
@@ -53,8 +56,8 @@ final class Stick {
         if (all == null) return found;
         for (File f : all) {
             String n = f.getName().toLowerCase(Locale.US);
-            if (n.startsWith(".") || !f.isFile()) continue;
-            for (String e : endings) if (n.endsWith(e)) found.add(f);
+            if (n.startsWith(".")) continue;
+            for (String e : endings) if (n.endsWith(e) && f.isFile()) found.add(f);
         }
         Collections.sort(found);
         return found;

@@ -7,10 +7,12 @@ import android.os.Message;
 import android.os.SystemClock;
 
 import java.nio.charset.Charset;
+import java.text.CollationKey;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -974,10 +976,13 @@ final class BtLink {
     };
 
     private void sortContacts() {
-        final Collator order = Collator.getInstance();
+        // Comparing two names is slow, so each one is made into a key once.
+        Collator order = Collator.getInstance();
+        final Map<Person, CollationKey> keys = new IdentityHashMap<Person, CollationKey>();
+        for (Person p : contacts) keys.put(p, order.getCollationKey(p.label()));
         Collections.sort(contacts, new Comparator<Person>() {
             @Override
-            public int compare(Person a, Person b) { return order.compare(a.label(), b.label()); }
+            public int compare(Person a, Person b) { return keys.get(a).compareTo(keys.get(b)); }
         });
         listsVersion++;
     }

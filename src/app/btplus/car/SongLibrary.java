@@ -71,13 +71,14 @@ final class SongLibrary {
     }
 
     private static final class Plain {
-        final String from, by, title, artist;
+        final String from, by, title, artist, key;
 
         Plain(String from, String by) {
             this.from = from;
             this.by = by;
             title = SongLibrary.plain(from);
             artist = SongLibrary.plain(by);
+            key = letters(from) + "|" + (by == null ? "" : letters(by));
         }
     }
 
@@ -131,8 +132,7 @@ final class SongLibrary {
             @Override
             public void onReceive(Context context, Intent i) {
                 SongCache.drivesChanged();
-                settle();
-                read();
+                look();
             }
         }, drives);
     }
@@ -156,8 +156,37 @@ final class SongLibrary {
         read();
     }
 
+    private boolean looking;
+
+    /** Finds the folder to use, then reads it. On the worker, because a stick can be slow to answer. */
+    private void look() {
+        final int id = ++scan;
+        looking = true;
+        worker.post(new Runnable() {
+            @Override
+            public void run() {
+                final File now = choose();
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        // Another folder was picked, or a drive came or went meanwhile.
+                        if (id != scan) return;
+                        looking = false;
+                        if (now != null && !now.equals(folder)) {
+                            folder = now;
+                            found = false;
+                            songs = new ArrayList<Song>();
+                            playlists = new ArrayList<Playlist>();
+                        }
+                        read();
+                    }
+                });
+            }
+        });
+    }
+
     /** Uses the songs of a prepared stick by itself, unless the person picked another folder. */
-    private void settle() {
+    private File choose() {
         SharedPreferences p = context.getSharedPreferences("songs", Context.MODE_PRIVATE);
         String saved = p.getString("folder", null);
         File picked = saved == null ? null : new File(saved), stick = Stick.find(context), now = picked;
@@ -169,11 +198,7 @@ final class SongLibrary {
             // Songs from the phone are enough to start with.
             for (File f : CarServer.folders(context)) if (now == null && hasSongs(f)) now = f;
         }
-        if (now == null || now.equals(folder)) return;
-        folder = now;
-        found = false;
-        songs = new ArrayList<Song>();
-        playlists = new ArrayList<Playlist>();
+        return now;
     }
 
     private static boolean hasSongs(File dir) {
@@ -184,8 +209,8 @@ final class SongLibrary {
 
     /** New songs came from the phone. */
     void received() {
-        if (folder == null) settle();
-        read();
+        if (folder == null) look();
+        else read();
     }
 
     /** A cover came from the phone. */
@@ -193,20 +218,20 @@ final class SongLibrary {
 
     /** Reads the folder, unless that was done or is going on. */
     void load() {
-        if (!scanning && (!found || songs.isEmpty())) settle();
-        if (folder != null && !scanning && (!found || songs.isEmpty())) read();
+        if (!looking && !scanning && (!found || songs.isEmpty())) look();
     }
 
     void read() {
         if (folder == null) return;
         final File from = folder;
-        final List<File> lists = Stick.files(context, Stick.PLAYLISTS, ".m3u8", ".m3u");
         final int id = ++scan;
+        looking = false;
         scanning = true;
         changed();
         worker.post(new Runnable() {
             @Override
             public void run() {
+                List<File> lists = Stick.files(context, Stick.PLAYLISTS, ".m3u8", ".m3u");
                 List<Song> all = new ArrayList<Song>();
                 boolean there = from.isDirectory() && from.listFiles() != null;
                 if (there) collect(from, 0, all, lists, id);
@@ -362,7 +387,7 @@ final class SongLibrary {
         return n;
     }
 
-    private static String key(Song s) { return letters(s.title) + "|" + (s.artist == null ? "" : letters(s.artist)); }
+    private static String key(Song s) { return s.plain().key; }
 
     /** The songs starred here, and those that lost the star they had from the stick. */
     private Set<String> stars(boolean given) {
@@ -375,6 +400,13 @@ final class SongLibrary {
         List<Song> l = new ArrayList<Song>();
         for (Song s : songs) if (given.contains(key(s)) || listed.contains(s) && !taken.contains(key(s))) l.add(s);
         return l;
+    }
+
+    boolean isFavorite(Song s) {
+        SharedPreferences p = context.getSharedPreferences("songs", Context.MODE_PRIVATE);
+        Set<String> none = Collections.<String>emptySet();
+        return p.getStringSet("stars", none).contains(key(s))
+                || listed.contains(s) && !p.getStringSet("unstarred", none).contains(key(s));
     }
 
     void setFavorite(Song s, boolean on) {
