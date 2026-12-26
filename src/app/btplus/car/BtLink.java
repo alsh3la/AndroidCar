@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * State of the unit's Bluetooth module and the commands it takes. Everything public runs on the
@@ -46,6 +47,13 @@ final class BtLink {
     private static final long COMMAND_GAP_MS = 60;
     private static final long SWITCH_TIMEOUT_MS = 2500, SWITCH_DONE_MS = 1200;
     private static final long YIELD_AFTER_MS = 1500, YIELD_MS = 1200;
+    /** When to ask how a call stands after a key, in case the module's own word is late or lost. */
+    private static final long[] ASK_AGAIN_MS = {3000, 6000, 12000};
+    private static final long GIVE_UP_MS = 20000, REOPEN_MS = 3000;
+    /** Lists come as one reply for each line, so the screen follows them in steps. */
+    private static final long LIST_STEP_MS = 250;
+    /** Slower than this is worth a line in the log. */
+    private static final long SLOW_MS = 150;
     private static final long CONNECT_TIMEOUT_MS = 20000;
     private static final long SEARCH_TIMEOUT_MS = 60000;
 
@@ -123,10 +131,19 @@ final class BtLink {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Handler replies = new Handler(Looper.getMainLooper()) {
         @Override
-        public void handleMessage(Message m) { onReply(m); }
+        public void handleMessage(Message m) {
+            long late = SystemClock.uptimeMillis() - m.getWhen();
+            if (m.what == CALL_STATE) callStep("reply " + m.arg1 + (late > SLOW_MS ? ", waited " + late + " ms for the screen" : ""));
+            else if (late > SLOW_MS && !demo()) lateReplies(late);
+            onReply(m);
+        }
     };
     private final List<Listener> listeners = new ArrayList<Listener>();
     private long nextCommandAt;
+    /** The call keys, which go before everything else that waits. */
+    private final ConcurrentLinkedQueue<Runnable> urgent = new ConcurrentLinkedQueue<Runnable>();
+    /** Used on the worker only. */
+    private long lastSentAt;
 
     private boolean opening, open;
     private String error;
@@ -160,6 +177,15 @@ final class BtLink {
     private int call = NO_CALL;
     private Person caller, secondCaller;
     private long callSince;
+    /** The call key that was pressed and that the module hasn't confirmed yet, or NOTHING. */
+    private static final int NOTHING = -1;
+    private int asked = NOTHING;
+    private long askedAt;
+    private Person dialed;
+    /** A number whose call was ended before the module had begun it. */
+    private String stopped;
+    private long stoppedAt;
+    private boolean callFailed;
     private final List<Person> contacts = new ArrayList<Person>();
     private final List<Recent> recentCalls = new ArrayList<Recent>();
     private boolean contactsLoading, listsAsked;
@@ -209,9 +235,18 @@ final class BtLink {
     /** 1 when sound comes through the original app, 0 when not, -1 when unknown. */
     int soundPath() { return soundPath; }
     int source() { return source; }
-    int call() { return call; }
-    boolean inCall() { return call != NO_CALL; }
-    Person caller() { return caller; }
+    /** A number that was just dialed counts as a call at once: the module takes a while to say so. */
+    int call() { return call == NO_CALL && asked == DIAL ? 3 : call; }
+    boolean inCall() { return call() != NO_CALL; }
+    Person caller() { return caller == null && asked == DIAL ? dialed : caller; }
+    boolean answering() { return asked == ANSWER; }
+    boolean ending() { return asked == HANG_UP; }
+    /** True once after a number was dialed and nothing came of it. */
+    boolean takeCallFailed() {
+        boolean was = callFailed;
+        callFailed = false;
+        return was;
+    }
     Person secondCaller() { return secondCaller; }
     long callMs() { return call == ACTIVE ? SystemClock.elapsedRealtime() - callSince : 0; }
     List<Person> contacts() { return contacts; }
@@ -411,12 +446,93 @@ final class BtLink {
 
     void dial(String number) {
         String n = number == null ? "" : number.replaceAll("[^0-9+*#]", "");
-        if (n.isEmpty() || !connected) return;
-        sendText(CALL, DIAL, n);
+        // A second tap while the first one is on its way would dial twice.
+        if (n.isEmpty() || !connected || asked == DIAL) return;
+        dialed = new Person(null, n);
+        for (Person p : contacts) if (n.equals(p.number)) dialed = p;
+        stopped = null;
+        urgent(text(CALL, DIAL, n));
+        ask(DIAL);
     }
 
-    void answer() { send(CALL, ANSWER); }
-    void hangUp() { send(CALL, call == INCOMING ? DECLINE : HANG_UP); }
+    void answer() {
+        urgent(command(CALL, ANSWER));
+        ask(ANSWER);
+    }
+
+    void hangUp() {
+        urgent(command(CALL, call == INCOMING ? DECLINE : HANG_UP));
+        if (call == NO_CALL && asked == DIAL) {
+            stopped = dialed.number;
+            stoppedAt = SystemClock.elapsedRealtime();
+            callStep("ended before it began");
+            asked = NOTHING;
+            main.removeCallbacks(askAgain);
+            main.postDelayed(yieldLine, YIELD_AFTER_MS);
+            changed();
+        } else {
+            ask(HANG_UP);
+        }
+    }
+
+    /** Remembers a call key, so that the screen can answer it before the module does. */
+    private void ask(int key) {
+        asked = key;
+        askedAt = SystemClock.elapsedRealtime();
+        callStep(key == DIAL ? "dial pressed" : key == ANSWER ? "answer pressed" : "end pressed");
+        main.removeCallbacks(yieldLine);
+        main.removeCallbacks(askAgain);
+        main.postDelayed(askAgain, ASK_AGAIN_MS[0]);
+        changed();
+        if (demo()) return;
+        // Runs once the main thread has drawn the change and is free again.
+        android.view.Choreographer.getInstance().postFrameCallback(new android.view.Choreographer.FrameCallback() {
+            @Override
+            public void doFrame(long at) {
+                main.post(new Runnable() {
+                    @Override
+                    public void run() { callStep("screen ready"); }
+                });
+            }
+        });
+    }
+
+    private final Runnable askAgain = new Runnable() {
+        @Override
+        public void run() {
+            if (asked == NOTHING) return;
+            long since = SystemClock.elapsedRealtime() - askedAt;
+            if (since >= GIVE_UP_MS) {
+                callStep("no answer from the module");
+                callFailed = asked == DIAL;
+                asked = NOTHING;
+                changed();
+                return;
+            }
+            send(CALL, ASK_ALL);
+            long next = GIVE_UP_MS;
+            for (int i = ASK_AGAIN_MS.length - 1; i >= 0; i--) if (ASK_AGAIN_MS[i] > since) next = ASK_AGAIN_MS[i];
+            main.postDelayed(this, next - since);
+        }
+    };
+
+    /** For the log: what happened, and how long after the last call key. */
+    private void callStep(String what) {
+        if (demo()) return;
+        long ms = askedAt == 0 ? -1 : SystemClock.elapsedRealtime() - askedAt;
+        UsbLog.add("call: " + what + (ms < 0 || ms > 60000 ? "" : "  +" + ms + " ms"));
+    }
+
+    private long lateNotedAt;
+
+    /** The main thread was busy when a reply came. One line for each second at most. */
+    private void lateReplies(long ms) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lateNotedAt < 1000) return;
+        lateNotedAt = now;
+        UsbLog.add("screen busy: a reply waited " + ms + " ms");
+    }
+
     void tone(char key) { send(CALL, TONE, key); }
     void moveCallSound() { send(CALL_SOUND); }
     void mute() { send(CALL_MUTE); }
@@ -502,8 +618,12 @@ final class BtLink {
         }
     };
 
-    private void send(final int command, final int... numbers) {
-        queue(new Runnable() {
+    private void send(int command, int... numbers) { queue(command(command, numbers)); }
+
+    private void sendText(int command, int number, String text) { queue(text(command, number, text)); }
+
+    private Runnable command(final int command, final int... numbers) {
+        return new Runnable() {
             @Override
             public void run() {
                 StringBuilder b = new StringBuilder("sent " + command);
@@ -512,17 +632,17 @@ final class BtLink {
                 for (int i = 0; i < numbers.length; i++) b.append(',').append(key && i > 0 ? "key" : "" + numbers[i]);
                 log(b.toString(), channel.send(command, numbers));
             }
-        });
+        };
     }
 
-    private void sendText(final int command, final int number, final String text) {
-        queue(new Runnable() {
+    private Runnable text(final int command, final int number, final String text) {
+        return new Runnable() {
             @Override
             public void run() {
                 log("sent " + command + "," + number + " t" + (text == null ? 0 : text.length()),
                         channel.sendText(command, number, text));
             }
-        });
+        };
     }
 
     private void sendBytes(final int command, final int number, final byte[] data) {
@@ -534,9 +654,34 @@ final class BtLink {
         });
     }
 
-    private void queue(Runnable r) {
+    private void queue(final Runnable r) {
         nextCommandAt = Math.max(SystemClock.uptimeMillis(), nextCommandAt + COMMAND_GAP_MS);
-        worker.postAtTime(r, nextCommandAt);
+        worker.postAtTime(new Runnable() {
+            @Override
+            public void run() { spaced(r); }
+        }, nextCommandAt);
+    }
+
+    /** Sends before the commands that wait, in the order of the key presses. */
+    private void urgent(Runnable r) {
+        urgent.add(r);
+        worker.postAtFrontOfQueue(new Runnable() {
+            @Override
+            public void run() {
+                Runnable first = urgent.poll();
+                if (first != null) spaced(first);
+            }
+        });
+    }
+
+    /** On the worker: keeps the pause between two commands. */
+    private void spaced(Runnable r) {
+        long wait = lastSentAt + COMMAND_GAP_MS - SystemClock.uptimeMillis();
+        if (wait > 0) SystemClock.sleep(Math.min(wait, COMMAND_GAP_MS));
+        long from = SystemClock.uptimeMillis();
+        r.run();
+        lastSentAt = SystemClock.uptimeMillis();
+        if (lastSentAt - from > SLOW_MS && !demo()) UsbLog.add("the unit took " + (lastSentAt - from) + " ms for that command");
     }
 
     private void log(String line, String problem) {
@@ -620,7 +765,12 @@ final class BtLink {
                             ? Recent.OUTGOING : (flags & 2) == 0 ? Recent.MISSED : Recent.RECEIVED));
                 }
                 listsVersion++;
-                break;
+                // The unit sends one of these for each line of its list, right after a call.
+                if (!listStep) {
+                    listStep = true;
+                    main.postDelayed(showList, LIST_STEP_MS);
+                }
+                return;
             case SOURCE:
                 setSource(m.arg1);
                 break;
@@ -673,14 +823,34 @@ final class BtLink {
         sendBytes(SONG_SHOWN, 35, title.getBytes(wide));
     }
 
+    private boolean listStep;
+    private final Runnable showList = new Runnable() {
+        @Override
+        public void run() {
+            listStep = false;
+            changed();
+        }
+    };
+
     private void setCall(int state, String number, String name) {
         if (number != null || name != null) caller = new Person(name, number);
+        if (asked == DIAL && state != NO_CALL || asked == ANSWER && state != INCOMING || asked == HANG_UP && state == NO_CALL) {
+            asked = NOTHING;
+            main.removeCallbacks(askAgain);
+        }
+        if (stopped != null && state > ACTIVE && call == NO_CALL) {
+            // The module began this call only after it was ended here.
+            boolean same = number == null || Faces.end(number).equals(Faces.end(stopped));
+            if (same && SystemClock.elapsedRealtime() - stoppedAt < GIVE_UP_MS) urgent(command(CALL, HANG_UP));
+            stopped = null;
+        }
         if (state == call) return;
         call = state;
         if (state == ACTIVE) callSince = SystemClock.elapsedRealtime();
         if (state == NO_CALL) {
             caller = secondCaller = null;
-            if (connected) send(RECENT, ASK_ALL);
+            // While the line is let go, a part of the list would be lost.
+            if (connected && !yields()) send(RECENT, ASK_ALL);
         }
         main.removeCallbacks(yieldLine);
         if (state == NO_CALL) main.postDelayed(yieldLine, YIELD_AFTER_MS);
@@ -696,16 +866,17 @@ final class BtLink {
     private final Runnable yieldLine = new Runnable() {
         @Override
         public void run() {
-            if (call != NO_CALL || alone || !open || demo()) return;
+            if (inCall() || !yields()) return;
             send(CALL, ASK_ALL);
             queue(new Runnable() {
                 @Override
                 public void run() {
+                    if (!urgent.isEmpty()) return;
                     channel.close();
-                    SystemClock.sleep(YIELD_MS);
+                    pause();
                     String problem = channel.open(replies);
                     if (problem != null) {
-                        SystemClock.sleep(YIELD_MS);
+                        pause();
                         problem = channel.open(replies);
                     }
                     final String result = problem;
@@ -715,14 +886,33 @@ final class BtLink {
                         public void run() {
                             open = result == null;
                             error = result;
-                            if (open) refresh();
+                            if (open) {
+                                // Something may have happened meanwhile.
+                                send(ASK_LINK);
+                                send(CALL, ASK_ALL);
+                                if (connected) send(RECENT, ASK_ALL);
+                            } else {
+                                main.postDelayed(reopen, REOPEN_MS);
+                            }
                             changed();
                         }
                     });
                 }
             });
         }
+
+        /** Ends early when a call key is pressed. */
+        private void pause() {
+            for (long left = YIELD_MS; left > 0 && urgent.isEmpty(); left -= 50) SystemClock.sleep(50);
+        }
     };
+
+    private final Runnable reopen = new Runnable() {
+        @Override
+        public void run() { start(); }
+    };
+
+    private boolean yields() { return open && !alone && !demo(); }
 
     private void setSource(int now) {
         soundAsked = false;
@@ -795,6 +985,9 @@ final class BtLink {
             send(ASK_PHONE, 3);
         } else {
             call = NO_CALL;
+            asked = NOTHING;
+            stopped = null;
+            main.removeCallbacks(askAgain);
             caller = secondCaller = null;
             contacts.clear();
             recentCalls.clear();
@@ -809,7 +1002,10 @@ final class BtLink {
     }
 
     private void changed() {
+        long from = SystemClock.uptimeMillis();
         for (Listener l : new ArrayList<Listener>(listeners)) l.onBtChanged();
+        long took = SystemClock.uptimeMillis() - from;
+        if (took > SLOW_MS && !demo()) UsbLog.add("screen busy: " + took + " ms to show a change");
     }
 
     private static String key(String address) {

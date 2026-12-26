@@ -1,4 +1,4 @@
-30
-0.30
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.30.apk
-Your own start sound, up to 15 seconds, from Grim or the USB stick
+31
+0.31
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.31.apk
+Fixes a freeze after calls. Calling and hanging up show on the screen at once.

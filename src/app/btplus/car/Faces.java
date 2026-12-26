@@ -39,7 +39,7 @@ final class Faces {
     private static File folder(Context c) { return new File(c.getFilesDir(), "faces"); }
 
     /** The end of a number, which is the same with and without the country in front. */
-    private static String end(String number) {
+    static String end(String number) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; number != null && i < number.length(); i++) {
             int d = Character.digit(number.charAt(i), 10);

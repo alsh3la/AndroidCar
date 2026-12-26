@@ -590,6 +590,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private void update() {
         if (bt.inCall()) endStart();
+        if (bt.takeCallFailed()) Toast.makeText(this, Words.of("The call didn't go through. Try again."), Toast.LENGTH_LONG).show();
         welcome.update();
         showCaller();
         if (bt.inCall() != callSeen) {

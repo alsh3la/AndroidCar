@@ -46,6 +46,8 @@ final class CallsPage {
     View view() { return root; }
 
     static String stateText(BtLink bt) {
+        if (bt.ending()) return Words.of("Ending the call…");
+        if (bt.answering()) return Words.of("Answering…");
         if (bt.call() == BtLink.INCOMING) return Words.of("Incoming call");
         if (bt.call() != BtLink.ACTIVE) return Words.of("Calling…");
         long s = bt.callMs() / 1000;

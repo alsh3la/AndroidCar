@@ -30,7 +30,7 @@ final class CallerPhoto extends FrameLayout {
 
     private static String key(BtLink bt) {
         BtLink.Person p = bt.caller();
-        return p == null ? "" : p.name + "\n" + p.number + "\n" + Faces.version();
+        return (p == null ? "" : p.name + "\n" + p.number + "\n" + Faces.version()) + bt.answering() + bt.ending();
     }
 
     /** Some phones send a word or a row of zeros instead of a hidden number. */

@@ -43,6 +43,15 @@ final class SongLibrary {
             return words;
         }
 
+        /** The names as plain() gives them. Making them is slow, and every song is compared to find one. */
+        Plain plain() {
+            Plain p = plain;
+            if (p == null || p.from != title || p.by != artist) plain = p = new Plain(title, artist);
+            return p;
+        }
+
+        private volatile Plain plain;
+
         void name(String title, String artist, String album) {
             this.title = title;
             this.artist = artist;
@@ -58,6 +67,17 @@ final class SongLibrary {
             int dash = name.indexOf(" - ");
             title = dash > 0 ? name.substring(dash + 3).trim() : name;
             artist = dash > 0 ? name.substring(0, dash).trim() : null;
+        }
+    }
+
+    private static final class Plain {
+        final String from, by, title, artist;
+
+        Plain(String from, String by) {
+            this.from = from;
+            this.by = by;
+            title = SongLibrary.plain(from);
+            artist = SongLibrary.plain(by);
         }
     }
 
@@ -220,6 +240,8 @@ final class SongLibrary {
     }
 
     private void publish(final int id, final List<Song> all, final List<Playlist> made, final boolean there, final boolean done) {
+        // Here and not at the first search, which is on the main thread.
+        for (Song s : all) s.plain();
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -420,15 +442,36 @@ final class SongLibrary {
 
     /** The file of a song that plays over Bluetooth, or null. */
     Song match(String title, String artist) {
-        for (Song s : songs) if (same(title, artist, s.title, s.artist)) return s;
+        // The pages ask with every message from the phone, mostly about the same song.
+        if (matchIn != songs || matchVersion != version || !equal(title, matchTitle) || !equal(artist, matchArtist)) {
+            matchIn = songs;
+            matchVersion = version;
+            matchTitle = title;
+            matchArtist = artist;
+            match = search(new Plain(title, artist));
+        }
+        return match;
+    }
+
+    private List<Song> matchIn;
+    private int matchVersion;
+    private String matchTitle, matchArtist;
+    private Song match;
+
+    private static boolean equal(String a, String b) { return a == null ? b == null : a.equals(b); }
+
+    private Song search(Plain wanted) {
+        for (Song s : songs) if (same(wanted, s.plain())) return s;
         return null;
     }
 
     static boolean same(String title, String artist, String otherTitle, String otherArtist) {
-        String t = plain(title);
-        if (t.isEmpty() || !t.equals(plain(otherTitle))) return false;
-        String a = plain(artist), b = plain(otherArtist);
-        return a.isEmpty() || b.isEmpty() || a.contains(b) || b.contains(a);
+        return same(new Plain(title, artist), new Plain(otherTitle, otherArtist));
+    }
+
+    private static boolean same(Plain a, Plain b) {
+        return !a.title.isEmpty() && a.title.equals(b.title)
+                && (a.artist.isEmpty() || b.artist.isEmpty() || a.artist.contains(b.artist) || b.artist.contains(a.artist));
     }
 
     /** A name without case, accents, punctuation and additions such as "(Live)" or "feat.". */
