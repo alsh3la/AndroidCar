@@ -22,7 +22,7 @@ final class DrivePage {
 
     private final Context context;
     private final LinearLayout root;
-    private final TextView time, date, again, title, artist, speed, unit;
+    private final TextView time, date, trip, again, title, artist, speed, unit;
     private final View speedBox;
     private final IconButton play;
     private final ProgressLine progress;
@@ -114,6 +114,9 @@ final class DrivePage {
         top.addView(end, e);
         side.addView(top, look.wide(0));
         side.addView(date, look.wide(2));
+        trip = look.text("", 19, Look.SOFT, false);
+        Look.oneLine(trip);
+        side.addView(trip, look.wide(2));
 
         LinearLayout words = look.column();
         words.setGravity(Gravity.CENTER_VERTICAL);
@@ -230,6 +233,8 @@ final class DrivePage {
     void tick() {
         Look.say(time, clock(context));
         Look.say(date, day());
+        Trip.Sums driven = Trip.current(context);
+        Look.put(trip, driven == null ? null : Trip.line(context, driven));
         showSpeed();
         showGuide();
         long at = NowPlaying.positionMs(context), length = NowPlaying.lengthMs(context);

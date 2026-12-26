@@ -87,6 +87,9 @@ import java.util.concurrent.Executors;
  * GET  /playlists                  the songs and playlists here; see Playlists
  * PUT  /playlist?name=..           saves a playlist: ["1A2B-3C4D/Music/a.mp3", ...]. With &at=.. in place of that file,
  *                                  also under a new name. 409 if the name is taken. Answers {"at": ".."}. DELETE /file removes one
+ * GET  /state                      what plays here; see Desk. GET /art is its cover as a JPEG, or 404
+ * POST /press?do=toggle            also next, previous, shuffle, and seek with &ms=61000
+ * POST /pick?at=1A2B-3C4D/Music/a.mp3  plays that song
  * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
  * Every other request has the header "Authorization: Bearer token".
@@ -421,6 +424,25 @@ final class CarServer {
                 throw new Refused(400, "from is a number");
             }
             return SongCheck.from(context, SongLibrary.get(context).songs(), from).toString();
+        }
+        if (what.equals("GET /state")) return Desk.state(context);
+        if (what.equals("GET /art")) {
+            byte[] cover = Desk.cover(context);
+            if (cover == null) throw new Refused(404, "no cover");
+            java.io.OutputStream out = phone.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " + cover.length + "\r\nConnection: close\r\n\r\n").getBytes("US-ASCII"));
+            out.write(cover);
+            out.flush();
+            phone.shutdownOutput();
+            return null;
+        }
+        if (what.equals("POST /press")) {
+            if (!Desk.press(context, asked.get("do"), (long) number(asked, "ms", 0))) throw new Refused(400, "unknown");
+            return "{}";
+        }
+        if (what.equals("POST /pick")) {
+            if (asked.get("at") == null || !Desk.pick(context, asked.get("at"))) throw new Refused(404, "not there");
+            return "{}";
         }
         if (what.equals("GET /playlists")) return Playlists.all(context, SongLibrary.get(context)).toString();
         if (what.equals("PUT /playlist")) {

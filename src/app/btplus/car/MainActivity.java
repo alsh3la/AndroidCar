@@ -1048,7 +1048,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
         mapSettings = new MapSettings(look, parts.add("Map", Signs.PIN));
 
-        page = parts.add("iPhone", Signs.DEVICE);
+        page = parts.add("Phone link", Signs.DEVICE);
         addPhoneLink(page);
 
         final TextView coversNote = look.text("", 20, Look.SOFT, false);
@@ -1305,6 +1305,36 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(look.setting(Words.of("Speed"),
                 note("Shows on the driving screen, from your iPhone's or this unit's GPS. It can differ from the car's own."), speed), look.wide(14));
 
+        final String trips = Words.of("Trip report");
+        final Toggle counts = new Toggle(this, look.accent);
+        counts.show(Trip.on(this), trips);
+        counts.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Trip.turn(MainActivity.this, !Trip.on(MainActivity.this));
+                counts.show(Trip.on(MainActivity.this), trips);
+            }
+        });
+        Trip.Sums driven = Trip.current(this) != null ? Trip.current(this) : Trip.previous(this);
+        TextView tripNote = note("Distance, driving time and speed, from GPS. Only the sums are kept, not where you went.");
+        if (driven != null) tripNote.append("\n" + Words.of(Trip.current(this) != null ? "This trip" : "Last trip") + ": " + Trip.line(this, driven));
+        page.addView(look.setting(trips, tripNote, counts), look.wide(14));
+        final TextView airNote = note("Tells whether this unit hears your car's A/C. It only listens and sends nothing to the car. Park first, with the engine on.");
+        page.addView(look.setting(Words.of("A/C test"), airNote, action(Words.of("Start test"), new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                if (AirTest.testing()) return;
+                v.setEnabled(false);
+                AirTest.start(new AirTest.Teller() {
+                    @Override
+                    public void tell(String words, boolean over) {
+                        airNote.setText(words);
+                        if (over) v.setEnabled(true);
+                    }
+                });
+            }
+        })), look.wide(14));
+
         final boolean offered = Apps.homeOffered(this);
         Toggle home = new Toggle(this, look.accent);
         home.show(offered, offered ? Words.of("Stop being the home screen") : Words.of("Become the home screen"));
@@ -1348,7 +1378,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 showLink();
             }
         });
-        page.addView(look.setting(Words.of("Grim on your iPhone"), linkNote, linkForget, linkSwitch), look.wide(0));
+        page.addView(look.setting(Words.of("Your phone"), linkNote, linkForget, linkSwitch), look.wide(0));
         boolean locked = StickFiles.locked(this) != null;
         View allow = action(Words.of("Allow"), new View.OnClickListener() {
             @Override
@@ -1385,10 +1415,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         linkSwitch.show(on, Words.of(on ? "Turn off the phone link" : "Turn on the phone link"));
         linkForget.setVisibility(link.phones() > 0 ? View.VISIBLE : View.GONE);
         String code = link.code();
-        linkNote.setText(!on ? Words.of("Off. Gets covers and songs from Grim, over your phone's hotspot or the same Wi-Fi.")
+        linkNote.setText(!on ? Words.of("Off. Connects Grim on an iPhone or Bluetooth+ Remote on Android, over your phone's hotspot or the same Wi-Fi.")
                 : link.problem() != null ? Words.of("Can't start: ") + link.problem()
                 : link.address() == null ? Words.of("On. Now connect this unit to your phone's hotspot.")
-                : Words.of("Code for Grim: ") + code.substring(0, 3) + " " + code.substring(3) + "\n" + Words.of("Address: ") + link.address()
+                : Words.of("Code for your phone: ") + code.substring(0, 3) + " " + code.substring(3) + "\n" + Words.of("Address: ") + link.address()
                 + (link.phones() > 0 ? "\n" + Words.of("Paired phones: ") + link.phones() : "")
                 + (link.received() > 0 ? "    " + Words.of("Songs received: ") + link.received() : ""));
     }

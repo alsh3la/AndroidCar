@@ -31,6 +31,7 @@ final class WelcomeScreen {
     private LinearLayout next;
     private TextView time, weather, eventTitle, eventNote, songState, title, artist;
     private TextView go;
+    private TextView tripName, trip;
     private ImageView sky;
     private View song;
     private IconButton play;
@@ -87,7 +88,7 @@ final class WelcomeScreen {
         });
 
         LinearLayout page = look.column();
-        page.setPadding(look.px(48), look.px(36), look.px(48), look.px(28));
+        page.setPadding(look.px(48), look.px(26), look.px(48), look.px(22));
         LinearLayout top = look.row();
         top.setGravity(Gravity.TOP);
         LinearLayout hello = look.column();
@@ -112,6 +113,17 @@ final class WelcomeScreen {
         top.addView(right);
         page.addView(top, look.wide(0));
         page.addView(new View(context), new LinearLayout.LayoutParams(1, 0, 1));
+        LinearLayout driven = look.row();
+        driven.setBackground(look.card(18));
+        driven.setPadding(look.px(26), look.px(8), look.px(26), look.px(8));
+        tripName = look.text("", 21, look.accent, true);
+        driven.addView(tripName, look.at(Look.WRAP, Look.WRAP, 0, 0, 20));
+        trip = look.text("", 21, Look.TEXT, false);
+        Look.oneLine(trip);
+        driven.addView(trip, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        LinearLayout.LayoutParams d = look.wide(0);
+        d.bottomMargin = look.px(14);
+        page.addView(driven, d);
 
         LinearLayout cards = look.row();
         next = look.column();
@@ -186,6 +198,12 @@ final class WelcomeScreen {
         if (w != null) {
             weather.setText(w);
             sky.setImageDrawable(new WeatherSign(Today.icon(context)));
+        }
+        Trip.Sums goesOn = Trip.current(context), driven = goesOn != null ? goesOn : Trip.previous(context);
+        ((View) trip.getParent()).setVisibility(driven == null ? View.GONE : View.VISIBLE);
+        if (driven != null) {
+            tripName.setText(Words.of(goesOn != null ? "This trip" : "Last trip"));
+            trip.setText(Trip.line(context, driven));
         }
         final Today.Event e = Today.next(context);
         next.setVisibility(e == null ? View.GONE : View.VISIBLE);

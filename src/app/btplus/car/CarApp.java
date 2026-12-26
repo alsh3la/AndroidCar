@@ -8,6 +8,7 @@ public final class CarApp extends Application {
     public void onCreate() {
         super.onCreate();
         NwdChannel.look(this);
+        Trip.follow(this);
     }
 
     /** Another app came to the front, or the unit is short of memory. A heavy map needs it more. */

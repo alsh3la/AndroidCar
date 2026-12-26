@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.36, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.37, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.36.apk](releases/bluetooth-plus-0.36.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.37.apk](releases/bluetooth-plus-0.37.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -33,16 +33,30 @@ The names and covers of songs are saved the first time, on the drive that holds 
 
 The Grim app can send songs, and the cover and lyrics of the song it plays, over the iPhone's hotspot or a shared Wi-Fi network. The sound stays on Bluetooth.
 
-1. Turn on **Setup > Grim on your iPhone** and connect the unit to the hotspot.
+1. Turn on **Setup > Phone link** and connect the unit to the hotspot.
 2. Open **Car** in Grim's menu and enter the code from Setup.
 
 With Grim open or playing, **Songs > iPhone** lists its songs and plays them there, the top bar shows the iPhone's battery, and Grim can send videos for the idle screen or open a web page here. Its song can also be moved on the timeline here, which Bluetooth alone has no known command for. **Setup > Bluetooth > Move Bluetooth songs** (experimental) tries the unit's unused media keys while a song plays, and keeps the ones that wind it forward or back.
 
 **Songs > Videos** lists every video on the USB stick (MP4 and others that the unit can play). Tap one to watch it once, with sound. Grim shows the same list, can send a video from the iPhone and play it here. The picture is hidden while the car drives, if the unit knows its speed.
 
-Grim's **USB Files** page opens the folders on the stick, sends and copies files, makes folders, renames and deletes. Android asks once for each stick before Bluetooth+ may change files outside its own folder. The question comes with the first change, or from **Setup > iPhone > Files on the USB stick**.
+Grim's **USB Files** page opens the folders on the stick, sends and copies files, makes folders, renames and deletes. Android asks once for each stick before Bluetooth+ may change files outside its own folder. The question comes with the first change, or from **Setup > Phone link > Files on the USB stick**.
 
 It is off by default, and only phones that entered the code can send anything. Received songs are in the app's own folder, on the USB stick if there is one, so Android deletes them when the app is uninstalled.
+
+## Bluetooth+ Remote for Android phones
+
+[bluetooth-plus-remote-0.1.apk](releases/bluetooth-plus-remote-0.1.apk) (Android 6 or newer) does from an Android phone what Grim does from an iPhone, as far as the music goes: it shows what plays in the car with its cover, plays, skips and moves it, searches the songs and playlists on the USB stick, and sends places, links, text, songs and MP4 videos. Places can come straight from Google Maps with **Share > Bluetooth+ Remote**.
+
+1. Turn on the phone's hotspot and connect the unit to it.
+2. Turn on **Setup > Phone link** in the newest Bluetooth+ in the car.
+3. Type its code in the Remote.
+
+It is built with `remote/build.sh` and tested against the car app with `remote/test/test.sh`.
+
+## Trips and the A/C test
+
+The welcome screen shows the distance, driving time, average and top speed of the last trip, and the driving screen those of the current one. They come from GPS. Only the sums are kept. **Setup > Driving > A/C test** tells whether a Topway unit hears the car's air conditioning. It only listens.
 
 ## A stick that is ready to play
 

@@ -1,4 +1,4 @@
-36
-0.36
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.36.apk
-Lighter: Bluetooth music no longer redraws whole pages, and the app gives memory back to your map. Fixed: long lyrics lines lost their ends, and lyrics were out of time after moving an MP3.
+37
+0.37
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.37.apk
+New: a report of each trip with distance, driving time and speed, an A/C test that listens to the car, and support for Bluetooth+ Remote on Android phones.
