@@ -30,5 +30,6 @@ run all t.One films
 run all t.One stickFiles
 run all t.One faces
 run all t.One start
+run all t.One startSound
 run all t.One mend
 run all t.One backup

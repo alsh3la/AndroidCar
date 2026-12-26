@@ -209,9 +209,12 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     /** The animation, then the welcome screen, and the voice with them. */
     private void startUp() {
         endStart();
+        // The person's own sound goes with the animation, a voice waits for the greeting.
+        final boolean own = StartSound.chosen(this);
+        if (own) Voice.welcome(this);
         start = StartScreen.play(this, screen, new StartScreen.Listener() {
             @Override
-            public void greets() { Voice.welcome(MainActivity.this); }
+            public void greets() { if (!own) Voice.welcome(MainActivity.this); }
 
             @Override
             public void over() {
@@ -223,7 +226,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         if (start == null) {
             if (WelcomeScreen.on(this)) welcome.show();
-            Voice.welcome(this);
+            if (!own) Voice.welcome(this);
         }
         showBars();
     }
@@ -1465,8 +1468,93 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 speaks.show(Voice.on(MainActivity.this), name);
             }
         });
-        page.addView(look.setting(name, note(Voice.ready(this) ? "Says hello, the weather and your next appointment. Everyone in the car hears it."
+        page.addView(look.setting(name, note(StartSound.chosen(this) ? "Your own start sound plays instead." : Voice.ready(this) ? "Says hello, the weather and your next appointment. Everyone in the car hears it."
                 : "Your iPhone makes the voice. It comes by itself when Grim is connected."), speaks), look.wide(14));
+        addStartSound(page);
+    }
+
+    /** The person's own sound in place of the voice. */
+    private void addStartSound(LinearLayout page) {
+        String is = StartSound.name(this);
+        TextView note = note("Your own sound instead of the voice, up to 15 seconds. Choose one here or send it from Grim.");
+        if (is != null) note.setText(is.isEmpty() ? Words.of("From your iPhone") : is);
+        TextView choose = action(Words.of("Choose"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { chooseStartSound(); }
+        });
+        if (is == null) {
+            page.addView(look.setting(Words.of("Start sound"), note, choose), look.wide(14));
+            return;
+        }
+        TextView listen = action(Words.of("Play"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                // The second tap ends it.
+                if (Voice.ownPlaying()) Voice.stop();
+                else if (!bt.inCall()) Voice.playOwn(MainActivity.this);
+            }
+        });
+        page.addView(look.setting(Words.of("Start sound"), note, listen, choose, action(Words.of("Remove"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Voice.stop();
+                StartSound.remove(MainActivity.this);
+                rebuildSetup();
+            }
+        })), look.wide(14));
+    }
+
+    /** The sounds in their own folder on the stick first, then every song. */
+    private void chooseStartSound() {
+        final java.util.List<java.io.File> files = new java.util.ArrayList<java.io.File>(
+                Stick.files(this, StartSound.FOLDER, ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg"));
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        for (java.io.File f : files) names.add(new SongLibrary.Song(f).title);
+        for (SongLibrary.Song s : library.songs()) {
+            if (files.contains(s.file)) continue;
+            files.add(s.file);
+            names.add(s.artist == null ? s.title : s.title + " · " + s.artist);
+        }
+        if (files.isEmpty()) {
+            say("Put a sound in Bluetooth+ > Start sounds on the USB stick, or send one from Grim.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(Words.of("Start sound"))
+                .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int i) { keepStartSound(files.get(i)); }
+                })
+                .setNegativeButton(Words.of("Cancel"), null).show();
+    }
+
+    private void keepStartSound(final java.io.File f) {
+        final android.content.Context app = getApplicationContext();
+        new Thread("start sound") {
+            @Override
+            public void run() {
+                boolean done = false;
+                try {
+                    StartSound.keep(app, f);
+                    done = true;
+                } catch (java.io.IOException e) {
+                    UsbLog.add("start sound not saved: " + e.getClass().getSimpleName());
+                }
+                final boolean ok = done;
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        if (ok) {
+                            AutoStart.watch(app);
+                            Voice.playOwn(app);
+                        } else {
+                            say("This sound couldn't be used.");
+                        }
+                        if (page == SETUP) rebuildSetup();
+                    }
+                });
+            }
+        }.start();
     }
 
     // ---- The setup on the USB stick --------------------------------------------------------

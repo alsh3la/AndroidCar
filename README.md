@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.29, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.30, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.29.apk](releases/bluetooth-plus-0.29.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.30.apk](releases/bluetooth-plus-0.30.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway unit.
    After a folder is picked on the Songs page, the demo plays the songs in it.
@@ -88,6 +88,9 @@ While Grim is connected, the unit tells it where the car is, so the iPhone knows
 When the car starts, a **welcome screen** shows the time and the last music for a few seconds, and the weather and the next
 appointment if Grim sent them. **Setup > Driving** has its switch, your name and a try-out. Appointments stay in the app's own storage until Grim
 stops sharing them or the phone is forgotten.
+
+**Setup > Driving > Start sound** plays your own sound when the car starts, in place of the spoken welcome. It ends after 15 seconds with a soft fade.
+Send one from Grim, or choose a song or a file from `Bluetooth+/Start sounds` on the stick. The app keeps its own copy, so it doesn't wait for the stick or the phone.
 
 A Google Maps link sent from Grim is turned into its place first, so it also works in map apps such as Organic Maps. That needs internet.
 

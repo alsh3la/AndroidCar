@@ -80,7 +80,10 @@ final class WelcomeScreen {
         cover.setContentDescription(Words.of("Close the greeting"));
         cover.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onClick(View v) { hide(); }
+            public void onClick(View v) {
+                Voice.hush();
+                hide();
+            }
         });
 
         LinearLayout page = look.column();
@@ -148,6 +151,7 @@ final class WelcomeScreen {
         play.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Voice.hush();
                 NowPlaying.toggle(context);
                 hide();
             }

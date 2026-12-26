@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 
 import org.json.JSONException;
@@ -19,16 +21,21 @@ import java.util.Calendar;
  * The spoken welcome. The phone makes the voice and sends it in parts: a greeting for each time of the day,
  * which stays the same, and the news, which is the weather and the next appointment. The greeting plays at once.
  * The news follows it when it is fresh, or else as soon as the phone has sent it.
+ * The person's own start sound, if there is one, plays in place of all this.
  */
 final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErrorListener, AudioManager.OnAudioFocusChangeListener {
     static final String NEWS = "news";
-    private static final long WAIT_MS = 180000;
+    private static final long WAIT_MS = 180000, STEP_MS = 100;
 
     private static Voice playing;
     private static long waitUntil;
 
     private final Context context;
     private final ArrayDeque<File> left = new ArrayDeque<File>();
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    /** Whether this is the person's own sound, which has a limit. */
+    private boolean own;
+    private long began;
     private MediaPlayer player;
 
     private Voice(Context c) { context = c.getApplicationContext(); }
@@ -52,7 +59,7 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
     static String wishes(Context c) throws JSONException {
         JSONObject have = new JSONObject();
         for (String key : prefs(c).getAll().keySet()) if (file(c, key).isFile()) have.put(key, prefs(c).getString(key, ""));
-        return new JSONObject().put("on", on(c)).put("name", WelcomeScreen.name(c)).put("arabic", Words.arabic()).put("have", have).toString();
+        return new JSONObject().put("on", on(c) && !StartSound.chosen(c)).put("name", WelcomeScreen.name(c)).put("arabic", Words.arabic()).put("have", have).toString();
     }
 
     static void keep(Context c, String key, String version, InputStream in, long length) throws IOException {
@@ -90,13 +97,32 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
     /** Greets, and waits a while for the news. */
     static void welcome(Context c) {
         stop();
-        if (!on(c) || BtLink.get().inCall()) return;
+        if (BtLink.get().inCall()) return;
+        if (StartSound.chosen(c)) {
+            playOwn(c);
+            return;
+        }
+        if (!on(c)) return;
         Voice v = new Voice(c);
         if (ready(c)) v.left.add(file(c, part()));
         if (newsReady(c)) v.left.add(file(c, NEWS));
         else waitUntil = SystemClock.elapsedRealtime() + WAIT_MS;
         v.begin();
     }
+
+    /** Plays the person's own start sound. */
+    static void playOwn(Context c) {
+        stop();
+        Voice v = new Voice(c);
+        v.own = true;
+        v.left.add(StartSound.file(c));
+        v.begin();
+    }
+
+    static boolean ownPlaying() { return playing != null && playing.own; }
+
+    /** Someone closed the greeting or pressed play: their own sound ends too, but a short sentence may finish. */
+    static void hush() { if (ownPlaying()) stop(); }
 
     /** Called every second. */
     static void tick(Context c) {
@@ -126,8 +152,9 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
     private void begin() {
         if (left.isEmpty()) return;
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        // Music only gets quieter meanwhile.
-        if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        // Music only gets quieter while someone speaks, but waits for another sound.
+        if (audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC,
+                own ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT : AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return;
         playing = this;
         next();
@@ -149,13 +176,33 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
             player.setDataSource(f.getPath());
             player.prepare();
             player.start();
+            if (own) {
+                began = SystemClock.elapsedRealtime();
+                clock.postDelayed(limit, STEP_MS);
+            }
         } catch (Exception broken) {
-            UsbLog.add("spoken welcome failed: " + broken.getClass().getSimpleName());
+            UsbLog.add((own ? "start sound" : "spoken welcome") + " failed: " + broken.getClass().getSimpleName());
             end();
         }
     }
 
+    private final Runnable limit = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            long ms = SystemClock.elapsedRealtime() - began;
+            if (ms >= StartSound.LIMIT_MS) {
+                end();
+                return;
+            }
+            float loud = StartSound.volume(ms);
+            if (loud < 1) player.setVolume(loud, loud);
+            clock.postDelayed(this, STEP_MS);
+        }
+    };
+
     private void end() {
+        clock.removeCallbacks(limit);
         left.clear();
         if (player != null) player.release();
         player = null;
@@ -168,7 +215,7 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
 
     @Override
     public boolean onError(MediaPlayer p, int what, int extra) {
-        UsbLog.add("spoken welcome failed: " + what);
+        UsbLog.add((own ? "start sound" : "spoken welcome") + " failed: " + what);
         end();
         return true;
     }

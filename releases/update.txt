@@ -1,4 +1,4 @@
-29
-0.29
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.29.apk
-The Drive button on Home has no line around it any more.
+30
+0.30
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.30.apk
+Your own start sound, up to 15 seconds, from Grim or the USB stick

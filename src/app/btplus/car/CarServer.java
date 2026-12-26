@@ -492,6 +492,12 @@ final class CarServer {
             return order(asked.get("title"), asked.get("artist"), asked.containsKey("told"));
         }
         if (what.equals("GET /voice")) return Voice.wishes(context);
+        if (what.equals("GET /startsound")) return new JSONObject().put("seconds", StartSound.LIMIT_MS / 1000).putOpt("name", StartSound.name(context)).toString();
+        if (what.equals("DELETE /startsound")) {
+            StartSound.remove(context);
+            redraw();
+            return "{}";
+        }
         if (what.equals("GET /faces")) return Faces.list(context);
         if (what.equals("DELETE /faces")) {
             if (asked.get("id") == null) Faces.clear(context);
@@ -546,6 +552,18 @@ final class CarServer {
             if (!Voice.isPart(asked.get("part")) || asked.get("v") == null) throw new Refused(400, "unknown part");
             if (length > LARGEST_LYRICS) throw new Refused(413, "too big");
             Voice.keep(context, asked.get("part"), asked.get("v"), in, length);
+            return "{}";
+        }
+        if (what.equals("PUT /startsound")) {
+            if (length > StartSound.LARGEST) throw new Refused(413, "too big");
+            String name = asked.get("name");
+            try {
+                StartSound.keep(context, in, length, name == null ? "" : name);
+            } catch (StartSound.Unplayable e) {
+                throw new Refused(415, "can't play this");
+            }
+            AutoStart.watch(context);
+            redraw();
             return "{}";
         }
         if (what.equals("PUT /faces")) {

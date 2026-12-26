@@ -59,7 +59,7 @@ public final class AutoStart extends Service {
     /** Many units only sleep when the car is off, and then nothing tells that they start again but the screen. */
     static void watch(Context any) {
         final Context c = any.getApplicationContext();
-        if (watcher != null || !continuesMusic(c) && !WelcomeScreen.on(c)) return;
+        if (watcher != null || !continuesMusic(c) && !WelcomeScreen.on(c) && !StartSound.chosen(c)) return;
         watcher = new BroadcastReceiver() {
             @Override
             public void onReceive(Context x, Intent i) {
@@ -150,7 +150,7 @@ public final class AutoStart extends Service {
             done("plays already");
             return;
         }
-        if (bt.inCall()) return;
+        if (bt.inCall() || Voice.ownPlaying()) return;
         // The unit went back to the radio or another source by itself, or the person chose it.
         if (bt.source() > 0 && !bt.bluetoothSound()) {
             done("left source " + bt.source() + " alone");
