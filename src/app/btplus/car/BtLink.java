@@ -437,6 +437,13 @@ final class BtLink {
         wantsPlaying = false;
     }
 
+    /** Sends a media key by its number. Only for the seek test and what it found. */
+    void mediaKey(int key) { send(MUSIC_KEY, key); }
+
+    private int placesHeard;
+    /** Changes whenever the phone tells the place in the song. */
+    int placesHeard() { return placesHeard; }
+
     void next() { skip(KEY_NEXT); }
     void previous() { skip(KEY_PREVIOUS); }
 
@@ -806,6 +813,7 @@ final class BtLink {
                 setSong(first, second);
                 break;
             case SONG_TIME:
+                placesHeard++;
                 positionMs = Math.max(0, m.arg1);
                 positionAt = SystemClock.elapsedRealtime();
                 lengthMs = Math.max(0, m.arg2);

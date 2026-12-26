@@ -936,7 +936,7 @@ final class CarServer {
         final BtLink bt = BtLink.get();
         if (!bt.connected() || bt.title() == null || bt.lengthMs() <= 0) return null;
         synchronized (orders) {
-            if (!listening() || playingTitle == null || !SongLibrary.plain(playingTitle).equals(SongLibrary.plain(bt.title()))) return null;
+            if (!listening() || playingTitle == null || !SongLibrary.plain(playingTitle).equals(SongLibrary.plain(bt.title()))) return BtSeek.seeker(context);
         }
         return new ProgressLine.Seeker() {
             @Override

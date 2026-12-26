@@ -1,4 +1,4 @@
-34
-0.34
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.34.apk
-The screen no longer waits for the USB stick at the first start, and lists are faster. The log records what holds the screen.
+35
+0.35
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.35.apk
+Experimental: moving Bluetooth songs on the timeline. Play a song, then Setup > Bluetooth > Move Bluetooth songs > Try.

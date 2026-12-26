@@ -7,8 +7,8 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Shows how far the song is. Files can be dragged to another place, which shows as a knob. The
- * module takes no such command, so songs from the phone have one only while Grim listens.
+ * Shows how far the song is. Files can be dragged to another place, which shows as a knob. Songs
+ * from the phone have one while Grim listens, or when the unit has a key for it (BtSeek).
  */
 final class ProgressLine extends View {
     interface Seeker {
