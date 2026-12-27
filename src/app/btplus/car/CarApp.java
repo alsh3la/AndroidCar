@@ -7,6 +7,7 @@ public final class CarApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Roots.begin(this);
         NwdChannel.look(this);
         Trip.follow(this);
     }

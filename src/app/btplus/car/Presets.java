@@ -152,12 +152,9 @@ final class Presets {
     /** Blocking. Bytes, or -1 when the server doesn't say. */
     static long size(Item i) {
         try {
-            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(i.url).openConnection();
-            h.setRequestMethod("HEAD");
-            h.setConnectTimeout(10000);
-            h.setReadTimeout(10000);
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) Updater.open(i.url, "HEAD", 10000);
             try {
-                return h.getResponseCode() == 200 ? Long.parseLong(h.getHeaderField("Content-Length")) : -1;
+                return Long.parseLong(h.getHeaderField("Content-Length"));
             } finally {
                 h.disconnect();
             }
@@ -203,12 +200,24 @@ final class Presets {
                     words = Words.of(p.getMessage());
                     UsbLog.add("preset " + i.type + ": " + p.getMessage());
                 } catch (Exception e) {
-                    words = stop ? Words.of("Stopped. Nothing changed.") : Words.of("The download failed. Nothing changed.");
-                    UsbLog.add("preset " + i.type + (stop ? ": stopped" : " failed: " + e.getClass().getSimpleName()));
+                    words = stop ? Words.of("Stopped. Nothing changed.") : why(e, i);
+                    UsbLog.add("preset " + i.type + (stop ? ": stopped" : " failed: " + e.getClass().getSimpleName()
+                            + (e instanceof Updater.Refused ? " " + ((Updater.Refused) e).code : "")
+                            + (e.getCause() != null ? ", " + e.getCause().getClass().getSimpleName() : "") + ", " + i.host()));
                 }
                 end(words);
             }
         }.start();
+    }
+
+    /** What the person can do about it. */
+    private static String why(Exception e, Item i) {
+        if (e instanceof Updater.Refused) return Words.of("Nothing changed. The link doesn't work: the site answered ") + ((Updater.Refused) e).code + ".";
+        if (e instanceof javax.net.ssl.SSLException) return Words.of("Nothing changed. No secure connection to this site. Check the unit's date and time: ") + i.host();
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketException || e instanceof java.net.SocketTimeoutException) {
+            return Words.of("Nothing changed. The internet connection to this site failed: ") + i.host();
+        }
+        return Words.of("The download failed. Nothing changed.");
     }
 
     static void remove(Context context, final Item i) {

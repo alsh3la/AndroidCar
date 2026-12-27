@@ -13,6 +13,14 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Checks GitHub for a newer build of Bluetooth+ and installs it. The list and the APK are plain
@@ -23,9 +31,18 @@ final class Updater {
     static final String MANIFEST = "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/update.txt";
     static final String APK_NAME = "update.apk";
     private static final int CONNECT_MS = 15000, READ_MS = 60000, LARGEST = 32 << 20;
+    private static final Pattern GITHUB_FILE = Pattern.compile("https://github\\.com/([^/?#]+/[^/?#]+)/(?:blob|raw)/([^?#]+)(?:[?#].*)?");
 
     /** The addresses of the lists, which tests point at a local server. */
     private static String manifest = MANIFEST, backManifest = "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/back.txt";
+
+    /** Asks Android's own check whether the certificate is for this site, in so many words, so that no system leaves it out. */
+    private static final HostnameVerifier NAME = new HostnameVerifier() {
+        @Override
+        public boolean verify(String host, SSLSession session) {
+            return HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session);
+        }
+    };
 
     private Updater() {}
 
@@ -151,16 +168,53 @@ final class Updater {
         return new String(out.toByteArray(), java.nio.charset.Charset.forName("UTF-8"));
     }
 
-    private static URLConnection open(String url) throws IOException {
+    private static URLConnection open(String url) throws IOException { return open(url, "GET", READ_MS); }
+
+    /** Tries it as Android would, and once more with newer certificates when Android doesn't know the site's. */
+    static URLConnection open(String url, String method, int readMs) throws IOException {
+        String at = direct(url);
+        try {
+            return connect(at, method, readMs, null);
+        } catch (SSLException unknown) {
+            SSLSocketFactory newer = Roots.factory();
+            if (newer == null) throw unknown;
+            URLConnection u = connect(at, method, readMs, newer);
+            UsbLog.add("newer certificates were needed for " + new URL(at).getHost());
+            return u;
+        }
+    }
+
+    private static URLConnection connect(String url, String method, int readMs, SSLSocketFactory newer) throws IOException {
         URLConnection u = new URL(url).openConnection();
         u.setConnectTimeout(CONNECT_MS);
-        u.setReadTimeout(READ_MS);
+        u.setReadTimeout(readMs);
+        if (u instanceof HttpsURLConnection && newer != null) {
+            ((HttpsURLConnection) u).setSSLSocketFactory(newer);
+            ((HttpsURLConnection) u).setHostnameVerifier(NAME);
+        }
         if (u instanceof HttpURLConnection) {
             HttpURLConnection h = (HttpURLConnection) u;
+            h.setRequestMethod(method);
             h.setInstanceFollowRedirects(true);
             int code = h.getResponseCode();
-            if (code / 100 != 2) throw new IOException("the server said " + code);
+            if (code / 100 != 2) throw new Refused(code);
         }
         return u;
+    }
+
+    /** The link of a file's page on GitHub, as the browser shows it, becomes the link of the file itself. */
+    static String direct(String url) {
+        Matcher m = GITHUB_FILE.matcher(url);
+        return m.matches() ? "https://raw.githubusercontent.com/" + m.group(1) + "/" + m.group(2) : url;
+    }
+
+    /** The server answered, but not with the file. */
+    static final class Refused extends IOException {
+        final int code;
+
+        Refused(int code) {
+            super("the server said " + code);
+            this.code = code;
+        }
     }
 }
