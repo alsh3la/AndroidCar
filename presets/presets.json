@@ -70,8 +70,17 @@
       "name": "Neon night",
       "about": "Pink and violet, with the Neon clock.",
       "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/look-neon-night-preview.jpg",
-      "parts": ["wallpaper-neon", "clock-neon", "sound-power"],
-      "colors": {"accent": "#FF5FA8", "background": "#120B1E", "panel": "#1F1533", "raised": "#33224F"}
+      "parts": [
+        "wallpaper-neon",
+        "clock-neon",
+        "sound-power"
+      ],
+      "colors": {
+        "accent": "#FF5FA8",
+        "background": "#120B1E",
+        "panel": "#1F1533",
+        "raised": "#33224F"
+      }
     },
     {
       "id": "look-classic-gold",
@@ -79,8 +88,17 @@
       "name": "Classic gold",
       "about": "Warm gold, with a classic dial and gold icons.",
       "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/look-classic-gold-preview.jpg",
-      "parts": ["clock-classic", "sample-gold-icons", "sound-chime"],
-      "colors": {"accent": "#E8C06A", "background": "#14110A", "panel": "#231E12", "raised": "#3A311C"}
+      "parts": [
+        "clock-classic",
+        "sample-gold-icons",
+        "sound-chime"
+      ],
+      "colors": {
+        "accent": "#E8C06A",
+        "background": "#14110A",
+        "panel": "#231E12",
+        "raised": "#3A311C"
+      }
     },
     {
       "id": "wallpaper-neon",
@@ -161,6 +179,14 @@
       "about": "A slow, warm melody. 7 seconds.",
       "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-morning-preview.jpg",
       "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-morning.mp3"
+    },
+    {
+      "id": "frozen-coffee",
+      "type": "idle",
+      "name": "frozen-coffee",
+      "about": "",
+      "preview": "https://github.com/alsh3la/AndroidCar/releases/download/IDLE/frozen-coffee-live-snow-winter.png",
+      "url": "https://github.com/alsh3la/AndroidCar/releases/download/IDLE/frozen-coffee-live-snow-winter.mp4"
     }
   ]
 }
