@@ -2,6 +2,12 @@ package app.btplus.remote;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.RouteInfo;
+
+import android.os.SystemClock;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -21,6 +27,7 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -29,7 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** The car's unit on the network. CarServer in the car app describes the requests. Not for the main thread. */
 final class Car {
     static final int PORT = 8787;
-    private static final int CONNECT_MS = 3000, READ_MS = 20000, KNOCK_MS = 700, AT_ONCE = 48;
+    private static final int CONNECT_MS = 3000, READ_MS = 20000, PRESS_MS = 8000, KNOCK_MS = 700, AT_ONCE = 48;
 
     /** What the car answered. */
     static final class Answer {
@@ -60,7 +67,35 @@ final class Car {
 
     private final SharedPreferences prefs;
 
-    Car(Context c) { prefs = c.getSharedPreferences("car", Context.MODE_PRIVATE); }
+    private static ConnectivityManager networks;
+
+    Car(Context c) {
+        prefs = c.getSharedPreferences("car", Context.MODE_PRIVATE);
+        networks = (ConnectivityManager) c.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+    }
+
+    /**
+     * Opens it over the network that the car is on. On a Wi-Fi without internet, Android sends
+     * everything else over mobile data, where the car can't be reached.
+     */
+    private static HttpURLConnection open(URL u) throws IOException {
+        if (networks != null && u.getHost().matches("[0-9.]+") && !u.getHost().startsWith("127.")) {
+            try {
+                InetAddress car = InetAddress.getByName(u.getHost());
+                for (Network n : networks.getAllNetworks()) {
+                    LinkProperties p = networks.getLinkProperties(n);
+                    if (p == null) continue;
+                    for (RouteInfo r : p.getRoutes()) {
+                        if (!r.isDefaultRoute() && r.matches(car)) return (HttpURLConnection) n.openConnection(u, Proxy.NO_PROXY);
+                    }
+                }
+            } catch (RuntimeException refused) {
+                // Then the usual way.
+            }
+        }
+        // The car is on the phone's own network, so a proxy could never reach it.
+        return (HttpURLConnection) u.openConnection(Proxy.NO_PROXY);
+    }
 
     boolean paired() { return prefs.contains("token"); }
 
@@ -154,6 +189,26 @@ final class Car {
 
     Answer post(String path) throws IOException { return ask("POST", path, null, 0, null); }
 
+    /**
+     * Sends a press until the car answers, for as long as somebody still expects it. The number in it
+     * lets the car count it once. Returns null when the car didn't get it.
+     */
+    Answer press(String path, boolean again) {
+        long until = SystemClock.elapsedRealtime() + PRESS_MS;
+        String numbered = path + "&n=" + UUID.randomUUID();
+        for (int tries = 1; ; tries++) {
+            try {
+                return ask("POST", numbered, null, 0, null);
+            } catch (IOException lost) {
+                if (!again || SystemClock.elapsedRealtime() > until) return null;
+            }
+            // It may have a new address.
+            String now = tries == 2 ? find() : null;
+            if (now != null) setHost(now);
+            SystemClock.sleep(400);
+        }
+    }
+
     Answer put(String path, byte[] body) throws IOException { return ask("PUT", path, new ByteArrayInputStream(body), body.length, null); }
 
     Answer put(String path, InputStream body, long length, Progress p) throws IOException { return ask("PUT", path, body, length, p); }
@@ -165,8 +220,7 @@ final class Car {
     }
 
     private static Answer ask(String host, String token, String method, String path, InputStream body, long length, int patience, Progress p) throws IOException {
-        // The car is on the phone's own network, so a proxy could never reach it.
-        HttpURLConnection c = (HttpURLConnection) new URL("http://" + host + path).openConnection(Proxy.NO_PROXY);
+        HttpURLConnection c = open(new URL("http://" + host + path));
         try {
             c.setRequestMethod(method);
             c.setConnectTimeout(patience);

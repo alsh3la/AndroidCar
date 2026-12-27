@@ -11,6 +11,7 @@ public final class StartReceiver extends BroadcastReceiver {
         String action = i.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             CallService.follow(c);
+            LinkService.follow(c);
             if (Intent.ACTION_BOOT_COMPLETED.equals(action)) AutoStart.booted(c);
         }
     }

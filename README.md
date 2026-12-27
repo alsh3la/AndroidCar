@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.38, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.39, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.38.apk](releases/bluetooth-plus-0.38.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.39.apk](releases/bluetooth-plus-0.39.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -40,13 +40,15 @@ With Grim open or playing, **Songs > iPhone** lists its songs and plays them the
 
 **Songs > Videos** lists every video on the USB stick (MP4 and others that the unit can play). Tap one to watch it once, with sound. Grim shows the same list, can send a video from the iPhone and play it here. The picture is hidden while the car drives, if the unit knows its speed.
 
+**Setup > Phone link > Keep the link alive** is experimental. It lets the link go on behind other apps, keeps the unit's Wi-Fi awake, and looks for the phone's hotspot again when it starts late or is gone for a while.
+
 Grim's **USB Files** page opens the folders on the stick, sends and copies files, makes folders, renames and deletes. Android asks once for each stick before Bluetooth+ may change files outside its own folder. The question comes with the first change, or from **Setup > Phone link > Files on the USB stick**.
 
 It is off by default, and only phones that entered the code can send anything. Received songs are in the app's own folder, on the USB stick if there is one, so Android deletes them when the app is uninstalled.
 
 ## Bluetooth+ Remote for Android phones
 
-[bluetooth-plus-remote-0.1.apk](releases/bluetooth-plus-remote-0.1.apk) (Android 6 or newer) does from an Android phone what Grim does from an iPhone, as far as the music goes: it shows what plays in the car with its cover, plays, skips and moves it, searches the songs and playlists on the USB stick, and sends places, links, text, songs and MP4 videos. Places can come straight from Google Maps with **Share > Bluetooth+ Remote**.
+[bluetooth-plus-remote-0.2.apk](releases/bluetooth-plus-remote-0.2.apk) (Android 6 or newer) does from an Android phone what Grim does from an iPhone, as far as the music goes: it shows what plays in the car with its cover, plays, skips and moves it, searches the songs and playlists on the USB stick, and sends places, links, text, songs and MP4 videos. Places can come straight from Google Maps with **Share > Bluetooth+ Remote**.
 
 1. Turn on the phone's hotspot and connect the unit to it.
 2. Turn on **Setup > Phone link** in the newest Bluetooth+ in the car.

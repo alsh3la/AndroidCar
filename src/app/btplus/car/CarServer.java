@@ -9,8 +9,10 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -38,7 +40,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Takes covers and songs from the Grim app on the iPhone, over the hotspot or Wi-Fi that both are
@@ -88,7 +93,8 @@ import java.util.concurrent.Executors;
  * PUT  /playlist?name=..           saves a playlist: ["1A2B-3C4D/Music/a.mp3", ...]. With &at=.. in place of that file,
  *                                  also under a new name. 409 if the name is taken. Answers {"at": ".."}. DELETE /file removes one
  * GET  /state                      what plays here; see Desk. GET /art is its cover as a JPEG, or 404
- * POST /press?do=toggle            also next, previous, shuffle, and seek with &ms=61000
+ * POST /press?do=toggle            also next, previous, shuffle, and seek with &ms=61000. With &n=.., a number of the
+ *                                  phone's own for this press, it can be sent again safely when no answer came
  * POST /pick?at=1A2B-3C4D/Music/a.mp3  plays that song
  * PUT  /library                    the phone's own songs: [{"i": "id", "t": "title", "a": "artist"}, ...]
  * </pre>
@@ -99,6 +105,10 @@ final class CarServer {
     private static final String SERVICE = "_btplus._tcp";
     private static final int TIMEOUT_MS = 20000, WRONG_CODES = 5, MOST_PHONES = 8;
     private static final long LARGEST_COVER = 4 << 20, LARGEST_LYRICS = 1 << 20, LARGEST_CLIP = 256 << 10, LARGEST_LIBRARY = 4 << 20, LARGEST_FILE = (4L << 30) - 1, KEEP_FREE = 100L << 20;
+    /** Requests of a phone that left can hang for minutes, and must not keep a new one waiting. */
+    private static final int MOST_AT_ONCE = 32, MOST_PRESSES = 64;
+    /** How often it looks for the phone's hotspot: at first often, because an iPhone shows it only for a while. */
+    private static final long LOOK_MS = 15000, LOOK_LATER_MS = 60000, LOOK_OFTEN_MS = 5 * 60000;
     private static final long CHECK_MS = 5000, READ_AFTER_MS = 3000;
 
     private static CarServer instance;
@@ -110,7 +120,9 @@ final class CarServer {
 
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService workers = Executors.newFixedThreadPool(8);
+    private final ExecutorService workers = new ThreadPoolExecutor(0, MOST_AT_ONCE, 30, TimeUnit.SECONDS, new SynchronousQueue<Runnable>());
+    /** The connections that are open now. */
+    private final Set<Socket> talking = Collections.synchronizedSet(new HashSet<Socket>());
     private volatile ServerSocket socket;
     private volatile String problem;
     private String address;
@@ -135,6 +147,16 @@ final class CarServer {
     void setOn(boolean on) {
         prefs().edit().putBoolean("on", on).apply();
         begin();
+        LinkService.follow(context);
+    }
+
+    /** Keeps the link going behind other apps, and looks for the hotspot again and again. Experimental, so it can be turned off. */
+    static boolean keeps(Context c) { return c.getSharedPreferences("car", Context.MODE_PRIVATE).getBoolean("keep", true); }
+
+    void setKeeps(boolean on) {
+        prefs().edit().putBoolean("keep", on).apply();
+        hold(on && address != null);
+        LinkService.follow(context);
     }
 
     synchronized String code() { return code; }
@@ -161,7 +183,7 @@ final class CarServer {
             close();
             return;
         }
-        if (socket != null) return;
+        if (socket != null && !socket.isClosed()) return;
         try {
             final ServerSocket s = new ServerSocket(PORT);
             socket = s;
@@ -184,6 +206,8 @@ final class CarServer {
         main.removeCallbacks(check);
         withdraw();
         address = null;
+        goneSince = 0;
+        hold(false);
         ServerSocket s = socket;
         socket = null;
         synchronized (orders) {
@@ -210,13 +234,89 @@ final class CarServer {
             }
             String now = findAddress();
             if (now == null ? address != null : !now.equals(address)) {
+                news(address, now);
                 address = now;
                 withdraw();
+                // What was open went to the network before, and would only wait for nothing.
+                hangUp();
+                hold(now != null && keeps(context));
                 if (now != null) announce(now);
             }
+            if (now == null && keeps(context)) lookForPhone();
             main.postDelayed(this, CHECK_MS);
         }
     };
+
+    private long goneSince, lookedAt;
+    private WifiManager.WifiLock lock;
+
+    private void news(String before, String now) {
+        long t = SystemClock.elapsedRealtime();
+        if (now == null) {
+            goneSince = t;
+            lookedAt = 0;
+            UsbLog.add("phone link: the network is gone");
+        } else if (before != null) {
+            UsbLog.add("phone link: a new address");
+        } else {
+            UsbLog.add("phone link: on the network" + (goneSince == 0 ? "" : ", it was gone for " + (t - goneSince) / 1000 + " s") + signal());
+            goneSince = 0;
+        }
+    }
+
+    private String signal() {
+        try {
+            return ", signal " + wifi().getConnectionInfo().getRssi() + " dBm";
+        } catch (RuntimeException unknown) {
+            return "";
+        }
+    }
+
+    private WifiManager wifi() { return (WifiManager) context.getSystemService(Context.WIFI_SERVICE); }
+
+    /** Without this, the unit's Wi-Fi rests between two messages, which makes it slow and lets it miss some. */
+    private void hold(boolean on) {
+        try {
+            if (on && lock == null) {
+                lock = wifi().createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Bluetooth+");
+                lock.setReferenceCounted(false);
+                lock.acquire();
+            } else if (!on && lock != null) {
+                lock.release();
+                lock = null;
+            }
+        } catch (RuntimeException refused) {
+            lock = null;
+            UsbLog.add("phone link: Wi-Fi can't be kept awake, " + refused.getClass().getSimpleName());
+        }
+    }
+
+    /** Android itself looks more and more seldom. A Wi-Fi that the person turned off stays off. */
+    private void lookForPhone() {
+        long t = SystemClock.elapsedRealtime();
+        if (goneSince == 0) goneSince = t;
+        if (lookedAt != 0 && t - lookedAt < (t - goneSince < LOOK_OFTEN_MS ? LOOK_MS : LOOK_LATER_MS)) return;
+        lookedAt = t;
+        try {
+            WifiManager w = wifi();
+            if (w.isWifiEnabled() && w.startScan()) w.reconnect();
+        } catch (RuntimeException refused) {
+            UsbLog.add("Wi-Fi refused: " + refused.getClass().getSimpleName());
+        }
+    }
+
+    /** Ends the connections that are open. */
+    private void hangUp() {
+        List<Socket> all;
+        synchronized (talking) { all = new ArrayList<Socket>(talking); }
+        for (Socket s : all) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+                // It is of no use any more.
+            }
+        }
+    }
 
     private static String findAddress() {
         String other = null;
@@ -307,12 +407,18 @@ final class CarServer {
         while (socket == s) {
             try {
                 final Socket phone = s.accept();
-                workers.execute(new Runnable() {
-                    @Override
-                    public void run() { serve(phone); }
-                });
+                try {
+                    workers.execute(new Runnable() {
+                        @Override
+                        public void run() { serve(phone); }
+                    });
+                } catch (RejectedExecutionException tooMany) {
+                    phone.close();
+                }
             } catch (IOException closed) {
                 if (s.isClosed()) return;
+                // Nothing comes in while the unit has no room for a connection, so it doesn't try without a pause.
+                SystemClock.sleep(200);
             }
         }
     }
@@ -328,6 +434,7 @@ final class CarServer {
     }
 
     private void serve(Socket phone) {
+        talking.add(phone);
         try {
             phone.setSoTimeout(TIMEOUT_MS);
             InputStream in = new BufferedInputStream(phone.getInputStream(), 65536);
@@ -353,13 +460,26 @@ final class CarServer {
             // A file has gone out already.
             if (answer != null) write(phone, status, answer);
         } catch (Exception broken) {
-            UsbLog.add("phone link: " + broken.getClass().getSimpleName());
+            // One that was closed here is no news.
+            if (!phone.isClosed()) UsbLog.add("phone link: " + broken.getClass().getSimpleName());
         } finally {
+            talking.remove(phone);
             try {
                 phone.close();
             } catch (IOException ignored) {
                 // Nothing more to send.
             }
+        }
+    }
+
+    /** The newest presses, by the phone and its number for them. */
+    private final java.util.LinkedHashSet<String> presses = new java.util.LinkedHashSet<String>();
+
+    private boolean firstTime(String press) {
+        synchronized (presses) {
+            if (!presses.add(press)) return false;
+            if (presses.size() > MOST_PRESSES) presses.remove(presses.iterator().next());
+            return true;
         }
     }
 
@@ -437,7 +557,17 @@ final class CarServer {
             return null;
         }
         if (what.equals("POST /press")) {
-            if (!Desk.press(context, asked.get("do"), (long) number(asked, "ms", 0))) throw new Refused(400, "unknown");
+            String press = asked.get("n") == null ? null : who.hashCode() + "/" + asked.get("n");
+            if (press != null && !firstTime(press)) return "{}";
+            boolean known;
+            try {
+                known = Desk.press(context, asked.get("do"), (long) number(asked, "ms", 0));
+            } catch (Exception failed) {
+                // The phone may send it again.
+                synchronized (presses) { presses.remove(press); }
+                throw failed;
+            }
+            if (!known) throw new Refused(400, "unknown");
             return "{}";
         }
         if (what.equals("POST /pick")) {

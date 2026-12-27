@@ -30,7 +30,7 @@ final class Desk {
         return f.get(PATIENCE_MS, TimeUnit.MILLISECONDS);
     }
 
-    /** {"title", "artist", "playing", "at", "length", "file", "seek", "shuffle", "phone"}; without a title nothing is known to play. */
+    /** {"title", "artist", "playing", "at", "length", "file", "seek", "shuffle", "phone", "once"}; once: presses can have a number; without a title nothing is known to play. */
     static String state(final Context c) throws Exception {
         return there(new Callable<String>() {
             @Override
@@ -39,7 +39,7 @@ final class Desk {
                 return new JSONObject().putOpt("title", NowPlaying.title(c)).putOpt("artist", NowPlaying.artist(c))
                         .put("playing", NowPlaying.playing(c)).put("at", NowPlaying.positionMs(c)).put("length", NowPlaying.lengthMs(c))
                         .put("file", file).put("seek", file || CarServer.get(c).seeker() != null)
-                        .put("shuffle", SongPlayer.get(c).shuffle()).put("phone", BtLink.get().connected()).toString();
+                        .put("shuffle", SongPlayer.get(c).shuffle()).put("phone", BtLink.get().connected()).put("once", true).toString();
             }
         });
     }

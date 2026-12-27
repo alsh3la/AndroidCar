@@ -385,17 +385,15 @@ public final class MainActivity extends Activity {
             }
             showState();
         }
+        final boolean again = state != null && state.optBoolean("once");
         quick.execute(new Runnable() {
             @Override
             public void run() {
-                try {
-                    car.post("/press?do=" + what + "&ms=" + ms);
-                } catch (IOException away) {
-                    // The next poll says so.
-                }
+                final boolean lost = car.press("/press?do=" + what + "&ms=" + ms, again) == null;
                 then(new Runnable() {
                     @Override
                     public void run() {
+                        if (lost) android.widget.Toast.makeText(MainActivity.this, T.of("The car didn't get that. Try again."), android.widget.Toast.LENGTH_SHORT).show();
                         main.removeCallbacks(poll);
                         if (shown) main.postDelayed(poll, 300);
                     }

@@ -141,6 +141,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         Widget.follow(this);
         if (!PhoneGps.on()) PhoneGps.stop(this);
         CarServer.get(this).begin();
+        LinkService.follow(this);
         if (state != null) page = state.getInt("page", MUSIC);
         else if (asHome(getIntent())) page = HOME;
         build();
@@ -1397,6 +1398,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Your phone"), linkNote, linkForget, linkSwitch), look.wide(0));
+        final Toggle keep = new Toggle(this, look.accent);
+        keep.show(CarServer.keeps(this), Words.of("Keep the link alive"));
+        keep.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                link.setKeeps(!CarServer.keeps(MainActivity.this));
+                keep.show(CarServer.keeps(MainActivity.this), Words.of("Keep the link alive"));
+            }
+        });
+        page.addView(look.setting(Words.of("Keep the link alive"), note("Experimental. Works behind other apps, and looks for your phone again by itself."), keep), look.wide(14));
         boolean locked = StickFiles.locked(this) != null;
         View allow = action(Words.of("Allow"), new View.OnClickListener() {
             @Override

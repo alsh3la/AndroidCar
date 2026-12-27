@@ -1,4 +1,4 @@
-38
-0.38
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.38.apk
-Setup opens without waiting for the USB stick. An idle video that the unit can't play is left out and named. The A/C test shows whether it hears the unit at all.
+39
+0.39
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.39.apk
+Experimental: the phone link goes on behind other apps and looks for the phone's hotspot again when it drops or starts late. A button press on the phone is never lost or counted twice. Turn it off in Setup > Phone link > Keep the link alive.

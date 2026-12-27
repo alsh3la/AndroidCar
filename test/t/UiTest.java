@@ -18,6 +18,9 @@ public class UiTest {
   View find(View v,String s){ if(v.getVisibility()!=0) return null; if(v instanceof TextView&&((TextView)v).getText().toString().equals(s)) return v; if(s.contentEquals(v.getContentDescription()==null?"":v.getContentDescription())) return v;
     if(v instanceof ViewGroup) for(int i=0;i<((ViewGroup)v).getChildCount();i++){ View r=find(((ViewGroup)v).getChildAt(i),s); if(r!=null) return r;} return null; }
   void tap(String s) throws Exception { View v=find(a.findViewById(android.R.id.content),s); assertNotNull("no view "+s,v); assertTrue(v.isEnabled()); v.performClick(); settle(); }
+  /** The switch of a setting, whose title has the same words. */
+  void flip(String s) throws Exception { View v=toggle(a.findViewById(android.R.id.content),s); assertNotNull("no switch "+s,v); v.performClick(); settle(); }
+  View toggle(View v,String s) { if(v.getClass().getSimpleName().equals("Toggle")&&s.contentEquals(String.valueOf(v.getContentDescription()))) return v; if(v instanceof ViewGroup) for(int i=0;i<((ViewGroup)v).getChildCount();i++) { View x=toggle(((ViewGroup)v).getChildAt(i),s); if(x!=null) return x; } return null; }
   /** Phones are chosen in Setup, and the driving screen opens from Home. */
   void phonesPage() throws Exception { tap("Setup"); tap("Phones"); }
   void drivePage() throws Exception { tap("Home"); tap("Drive"); }
@@ -212,6 +215,18 @@ public class UiTest {
     byte[] song=new byte[300000]; new Random(1).nextBytes(song); String got; for(String n:new String[]{"Me - One.mp3","../../evil/Me - Two.mp3","\u0641\u0646\u0627\u0646 - \u0623\u063a\u0646\u064a\u0629.m4a"}) { got=ask("PUT","/songs?name="+java.net.URLEncoder.encode(n,"UTF-8").replace("+","%20"),token,song); assertTrue(got,got.startsWith("200")); } assertTrue(ask("PUT","/songs?name=run.sh",token,song).startsWith("415"));
     String list=ask("GET","/songs",token,null); assertTrue(list,list.contains("\"Me - One.mp3\"")&&list.contains("\"Me - Two.mp3\"")&&list.contains("300000")&&!list.contains("evil")); tick(4); tap("Songs"); waitFor("3 songs"); waitFor("Two"); shot("123-link-songs"); waitFor("\u0623\u063a\u0646\u064a\u0629"); shot("123-link-songs");
     tap("Setup"); tap("Forget phones"); assertTrue(ask("GET","/songs",token,null).startsWith("401")); tap("Turn off the phone link"); try { ask("GET","/hello",null,null); fail("still open"); } catch(java.net.ConnectException closed){} }
+  /** The phone link when things go wrong: dead connections and a press sent twice. */
+  @Test public void linkDrops() throws Exception { for(String fn:new String[]{"SongLibrary","SongPlayer","CarServer"}) point(fn,"instance",null); original(true); launch(); phone(); r(769,8,0,null,null); r(55,0,0,"Song","Me-#Al"); tap("Setup"); tap("Turn on the phone link"); android.content.Intent started; boolean kept=false; while((started=org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).getNextStartedService())!=null) kept|=String.valueOf(started.getComponent()).contains("LinkService"); assertTrue("stays behind other apps",kept);
+    Object srv=SongLink(); String token=ask("POST","/pair?code="+inside(srv,"code"),null,null).replaceAll(".*\"token\":\"([0-9a-f]+)\".*","$1");
+    // Phones that left without a word, more than eight of them, don't keep the next one waiting.
+    List<java.net.Socket> dead=new ArrayList<>(); for(int i=0;i<20;i++) dead.add(new java.net.Socket("127.0.0.1",8787)); Thread.sleep(300); long t=System.currentTimeMillis(); assertTrue(ask("GET","/hello",null,null).startsWith("200")); assertTrue("at once",System.currentTimeMillis()-t<2000);
+    // When the network changes, what was open is ended at once.
+    java.lang.reflect.Method h=srv.getClass().getDeclaredMethod("hangUp"); h.setAccessible(true); h.invoke(srv); for(java.net.Socket s:dead) { s.setSoTimeout(3000); try { assertEquals(-1,s.getInputStream().read()); } catch(java.net.SocketException reset){} } Thread.sleep(200); assertEquals(0,((Set<?>)inside(srv,"talking")).size()); assertTrue(ask("GET","/hello",null,null).startsWith("200"));
+    // Sent again because the answer was lost: it counts once. A new number, or none, is a new press.
+    TWUtil.sent.clear(); for(String q:new String[]{"&n=7","&n=7","&n=8","",""}) assertTrue(answer("POST","/press?do=next"+q,token).startsWith("200")); settle(); assertEquals(4,count("20,2"));
+    assertTrue(answer("POST","/press?do=nothing&n=9",token).startsWith("400"));
+    lower(a.findViewById(android.R.id.content),0); tap("Phone link"); shot("320-link-setup"); 
+    flip("Keep the link alive"); assertEquals(false,call("CarServer","keeps",new Class[]{Context.class},a)); flip("Keep the link alive"); tap("Turn off the phone link"); }
   /** Asks for orders as Grim does: in the background, until something is done on the unit. */
   java.util.concurrent.Future<String> orders(String q,String token){ java.util.concurrent.FutureTask<String> f=new java.util.concurrent.FutureTask<>(()->{ java.net.HttpURLConnection h=(java.net.HttpURLConnection)new java.net.URL("http://127.0.0.1:8787/orders?"+q).openConnection(); h.setReadTimeout(30000); h.setRequestProperty("Authorization","Bearer "+token); return new String(h.getInputStream().readAllBytes(),"UTF-8"); }); new Thread(f).start(); return f; }
   View knob() throws Exception { return (View)inside0(a,"progress"); }
