@@ -196,9 +196,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         out.putInt("page", page);
     }
 
+    /** Whether this screen is in front now. */
+    static boolean seen;
+
     @Override
     protected void onStart() {
         super.onStart();
+        seen = true;
         bt = BtLink.get();
         bt.add(this);
         if (!bt.demo()) CallService.follow(this);
@@ -264,6 +268,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     @Override
     protected void onStop() {
+        seen = false;
         clock.removeCallbacks(tick);
         idle.hide();
         endStart();

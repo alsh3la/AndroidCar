@@ -44,7 +44,10 @@ final class Guest implements GuestLine.Ear {
     private static final int MOST = 20, END_MS = 30 * 60000;
     private static final Charset UTF = Charset.forName("UTF-8");
 
-    static final int WAITS = 0, PLAYED = 1;
+    static final int WAITS = 0, PLAYED = 1, LINED_UP = 2;
+    /** SmartTube needs its player open before it lines videos up, or else the next one replaces the first. */
+    private static final int PLAYER_MS = 15000, NEXT_MS = 2500;
+    private static final int MOST_FAVORITES = 50;
 
     static final class Wish {
         final String id, name, video;
@@ -52,6 +55,7 @@ final class Guest implements GuestLine.Ear {
         /** Read by the main thread. They come a little later than the wish itself. */
         String title;
         Bitmap picture;
+        boolean asked;
         int state = WAITS;
 
         Wish(String id, String name, String video, int from) {
@@ -158,26 +162,145 @@ final class Guest implements GuestLine.Ear {
 
     /** Null when the video opens now, or else what is in the way. */
     static String play(Context c, Wish w) {
+        MAIN.removeCallbacks(NEXT);
+        coming.clear();
+        return open(c, w, false);
+    }
+
+    private static final List<Wish> coming = new ArrayList<Wish>();
+    private static Context from;
+    private static final Runnable NEXT = new Runnable() {
+        @Override
+        public void run() {
+            // Back in this app, or on the road, nothing should jump in front.
+            if (coming.isEmpty() || MainActivity.seen || open(from, coming.remove(0), true) != null) coming.clear();
+            else if (!coming.isEmpty()) MAIN.postDelayed(this, NEXT_MS);
+        }
+    };
+
+    /** One after another in SmartTube, after what already plays there. */
+    static String lineUp(Context c, List<Wish> all) {
+        if (all.isEmpty()) return null;
+        MAIN.removeCallbacks(NEXT);
+        coming.clear();
+        List<Wish> rest = new ArrayList<Wish>(all);
+        String wrong = open(c, rest.remove(0), true);
+        if (wrong != null || rest.isEmpty()) return wrong;
+        from = c.getApplicationContext();
+        coming.addAll(rest);
+        MAIN.postDelayed(NEXT, PLAYER_MS);
+        return null;
+    }
+
+    private static String open(Context c, Wish w, boolean line) {
         if (BtLink.get().inCall()) return "Not during a call.";
         if (Speed.now(c) > 5) return "Videos are for when you're parked.";
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + w.video + (w.from > 0 ? "&t=" + w.from + "s" : "")))
                 .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         String app = player(c, i);
         if (app == null) return NO_PLAYER;
+        if (line && !smart(app)) return NO_LIST;
+        if (line) i.putExtra("add_to_queue", true);
         try {
             c.startActivity(i.setPackage(app));
         } catch (RuntimeException refused) {
             return NO_PLAYER;
         }
-        w.state = PLAYED;
-        if (now != null) now.answer(w.id, "playing");
+        w.state = line ? LINED_UP : PLAYED;
+        if (now != null && wishes.contains(w)) now.answer(w.id, line ? "queued" : "playing");
         awake();
         UsbLog.add("guest mode: a video was opened");
         tell();
         return null;
     }
 
-    static final String NO_PLAYER = "No app here can play YouTube. SmartTube is in Grim-Store.";
+    static final String NO_PLAYER = "No app here can play YouTube. SmartTube is in Grim-Store.", NO_LIST = "Playlists need SmartTube. It's in Grim-Store.";
+
+    private static boolean smart(String app) { return app.contains("smarttube") || app.startsWith("com.teamsmart."); }
+
+    // ---- Favorites -----------------------------------------------------------------------------------
+
+    private static List<Wish> favorites;
+
+    private static android.content.SharedPreferences saved(Context c) { return c.getSharedPreferences("guest", Context.MODE_PRIVATE); }
+
+    static List<Wish> favorites(Context c) {
+        if (favorites == null) {
+            favorites = new ArrayList<Wish>();
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(saved(c).getString("favorites", "[]"));
+                for (int i = 0; i < a.length() && i < MOST_FAVORITES; i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    if (!o.optString("v").matches("[A-Za-z0-9_-]{11}")) continue;
+                    Wish w = new Wish("", "", o.optString("v"), 0);
+                    w.title = o.optString("t", null);
+                    favorites.add(w);
+                }
+            } catch (JSONException odd) {
+                // Then it starts over.
+            }
+        }
+        return favorites;
+    }
+
+    /** After a backup was brought back. */
+    static void reread() {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() { favorites = null; }
+        });
+    }
+
+    static boolean favorite(Context c, Wish w) {
+        for (Wish f : favorites(c)) if (f.video.equals(w.video)) return true;
+        return false;
+    }
+
+    /** Saves it, or takes it out again. False when there is no room. */
+    static boolean turnFavorite(Context c, Wish w) {
+        List<Wish> all = favorites(c);
+        boolean was = false;
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (!all.get(i).video.equals(w.video)) continue;
+            all.remove(i);
+            was = true;
+        }
+        if (!was) {
+            if (all.size() >= MOST_FAVORITES) return false;
+            Wish f = new Wish("", "", w.video, 0);
+            f.title = w.title;
+            f.picture = w.picture;
+            all.add(0, f);
+        }
+        keep(c);
+        tell();
+        return true;
+    }
+
+    private static void keep(Context c) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (Wish f : favorites) a.put(new JSONObject().put("v", f.video).put("t", f.title));
+        } catch (JSONException never) {
+            return;
+        }
+        saved(c).edit().putString("favorites", a.toString()).apply();
+    }
+
+    /** Their pictures, one at a time, when the list is looked at. */
+    static void drawFavorites(final Context c) {
+        final Context app = c.getApplicationContext();
+        for (final Wish f : favorites(c)) {
+            if (f.asked || f.picture != null) continue;
+            f.asked = true;
+            PICTURES.execute(new Runnable() {
+                @Override
+                public void run() { describe(app, f); }
+            });
+        }
+    }
+
+    private static final ExecutorService PICTURES = Executors.newSingleThreadExecutor();
 
     /** SmartTube is light and made for large screens. Then YouTube itself, then a browser. */
     private static String player(Context c, Intent i) {
@@ -185,7 +308,7 @@ final class Guest implements GuestLine.Ear {
         int rank = 9;
         for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) {
             String id = r.activityInfo.packageName;
-            int is = id.contains("smarttube") || id.startsWith("com.teamsmart.") ? 0 : id.contains("youtube") ? 1 : 2;
+            int is = smart(id) ? 0 : id.contains("youtube") ? 1 : 2;
             if (is >= rank) continue;
             rank = is;
             best = id;
@@ -216,23 +339,25 @@ final class Guest implements GuestLine.Ear {
         });
         new Thread("guest-video") {
             @Override
-            public void run() { describe(w); }
+            public void run() { describe(context, w); }
         }.start();
     }
 
     /** The title and the picture. Without them the wish still works. */
-    private void describe(final Wish w) {
+    private static void describe(final Context context, final Wish w) {
         String title = null;
         try {
             title = new JSONObject(Updater.fetchText("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D" + w.video)).optString("title", null);
         } catch (Exception unknown) {
             // A private video has no title here, or the internet is slow.
         }
-        File f = new File(context.getCacheDir(), "guest-" + w.id);
+        File f = new File(context.getCacheDir(), "guest-" + w.video + w.id);
         Bitmap b = null;
         try {
             Updater.download("https://i.ytimg.com/vi/" + w.video + "/mqdefault.jpg", f, 1 << 20, null);
-            b = BitmapFactory.decodeFile(f.getPath());
+            BitmapFactory.Options small = new BitmapFactory.Options();
+            small.inPreferredConfig = Bitmap.Config.RGB_565;
+            b = BitmapFactory.decodeFile(f.getPath(), small);
         } catch (IOException none) {
             // Then it shows the sign of a video.
         } finally {
@@ -243,8 +368,16 @@ final class Guest implements GuestLine.Ear {
         MAIN.post(new Runnable() {
             @Override
             public void run() {
-                w.title = found;
                 w.picture = picture;
+                if (found != null) {
+                    w.title = found;
+                    // One that was saved before its name was known.
+                    for (Wish f : favorites(context)) {
+                        if (!f.video.equals(w.video) || f.title != null && f != w) continue;
+                        f.title = found;
+                        keep(context);
+                    }
+                }
                 tell();
             }
         });

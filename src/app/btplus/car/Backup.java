@@ -28,7 +28,7 @@ import java.util.TreeMap;
  */
 final class Backup {
     private static final String FOLDER = "Backup", NAME = "settings.json", APP = "Bluetooth+ settings";
-    private static final String[] GROUPS = {"look", "auto", "bar", "home", "places", "favorites", "songs", "welcome", "car"};
+    private static final String[] GROUPS = {"look", "auto", "bar", "home", "places", "favorites", "songs", "welcome", "car", "guest"};
     /** The Bluetooth name and PIN belong to the unit, and the tokens would let anyone with the stick in. */
     private static final String[] SECRET = {"look/name", "look/pin", "car/tokens"};
     private static final int LARGEST = 12 << 20;
@@ -185,6 +185,8 @@ final class Backup {
         for (int g = 0; g < GROUPS.length; g++) {
             SharedPreferences p = c.getSharedPreferences(GROUPS[g], Context.MODE_PRIVATE);
             changes[g] = p.edit();
+            // Older files know nothing of guests' favorites, so those stay.
+            if (GROUPS[g].equals("guest") && !all.has("guest")) continue;
             for (String key : p.getAll().keySet()) if (!secret(GROUPS[g], key)) changes[g].remove(key);
             JSONArray in = all.optJSONArray(GROUPS[g]);
             for (int i = 0; in != null && i < in.length(); i++) {
@@ -212,6 +214,7 @@ final class Backup {
             }
         }
         for (SharedPreferences.Editor e : changes) e.commit();
+        Guest.reread();
         if (wallpaper == null) Theme.wallpaperFile(c).delete();
         else Theme.keepWallpaper(c, wallpaper);
         own(c).edit().putBoolean("auto", true).putInt("saved", text.hashCode()).putString("on", drive(c).getName()).commit();

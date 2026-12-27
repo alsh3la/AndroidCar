@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.48, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.49, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.48.apk](releases/bluetooth-plus-0.48.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.49.apk](releases/bluetooth-plus-0.49.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -66,9 +66,15 @@ A guest can choose a video for the car from their own phone, with no app and wit
 
 1. Open **Setup > Phone link > Guest mode**, or the button on **Songs > Videos**, and start it. It can also be a shortcut on Home.
 2. The guest scans the code on the screen. A page opens in their browser, over their own mobile data.
-3. They paste a YouTube link. It shows up on the car's screen, and plays only after a tap on **Play** there. It opens in a YouTube app on the unit, such as SmartTube.
+3. They search for a video or paste a YouTube link. It shows up on the car's screen, and plays only after a tap on **Play** there. It opens in a YouTube app on the unit, such as SmartTube.
 
 The code is new each time and stops working when guest mode ends, by hand or after 30 minutes without use. The link travels through two public message brokers at once, [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) and [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/), locked with a key that is only in the code, so they can't read it. These brokers are meant for trying things out and promise nothing, so guest mode is experimental. A guest can only name a YouTube video. They can't see or change anything in the car.
+
+**Play all** puts the videos in SmartTube's own queue, in the order they came, and **Add to playlist** does it with one. The first starts at once and the others follow about 15 seconds later, when its player is open. Opening Bluetooth+ before that leaves the rest for later. This needs a SmartTube that can be told to add to its queue, such as 33.05.
+
+**Favorites** are kept twice: up to 50 on the unit, which also go into the backup, and a guest's own on their phone.
+
+**Search** on the page opens YouTube, where the guest copies a link. With a key for the YouTube Data API in `docs/g/search.json`, the results show on the page itself, up to 100 searches a day. The key is public there, so limit it to the website `https://alsh3la.github.io/*` and to that one API.
 
 The page is `docs/g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /docs**. `test/guest-page.js` runs the page against the app.
 

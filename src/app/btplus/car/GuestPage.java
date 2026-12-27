@@ -5,7 +5,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /** The code for guests on one side, and what they sent on the other. */
 final class GuestPage implements Guest.Listener {
@@ -16,7 +21,9 @@ final class GuestPage implements Guest.Listener {
     private final LinearLayout root, body;
     private final TextView state, turn;
     private String said = "";
-    private boolean noPlayer;
+    private boolean noPlayer, favorites;
+    private ScrollView scroll;
+    private int place;
 
     GuestPage(Look look, View.OnClickListener back, Runnable store) {
         this.look = look;
@@ -57,6 +64,9 @@ final class GuestPage implements Guest.Listener {
     @Override
     public void onGuest() {
         boolean on = Guest.on();
+        place = scroll == null ? 0 : scroll.getScrollY();
+        scroll = null;
+        if (favorites) Guest.drawFavorites(look.context);
         Look.say(state, on ? Words.of(!Guest.connected ? "Connecting. This unit needs internet from your hotspot." : Guest.met ? "A guest is connected." : "Ready. Waiting for a guest.") : "");
         turn.setVisibility(on ? View.VISIBLE : View.GONE);
         body.removeAllViews();
@@ -74,12 +84,16 @@ final class GuestPage implements Guest.Listener {
     // ---- Off: what it is, and one button -----------------------------------------------------------
 
     private void showOff() {
+        if (favorites) {
+            body.addView(videos(), new LinearLayout.LayoutParams(0, Look.FILL, 1));
+            return;
+        }
         said = "";
         LinearLayout c = card();
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.addView(look.text(Words.of("Let a guest choose a video"), 28, Look.TEXT, true));
         String[] steps = {"They scan a code on this screen with their camera. No app and no Wi-Fi password.",
-                "They paste a YouTube link on the page that opens.",
+                "They search for a video or paste its link on the page that opens.",
                 "You tap Play here. Nothing plays by itself."};
         for (int i = 0; i < steps.length; i++) {
             LinearLayout r = look.row();
@@ -96,7 +110,21 @@ final class GuestPage implements Guest.Listener {
             @Override
             public void onClick(View v) { Guest.start(look.context); }
         });
-        c.addView(start, look.at(Look.WRAP, look.px(68), 22, 0, 0));
+        LinearLayout both = look.row();
+        both.addView(start, look.at(Look.WRAP, look.px(68), 0, 0, 14));
+        int kept = Guest.favorites(look.context).size();
+        if (kept > 0) {
+            TextView open = look.button(Words.of("Favorites") + "  " + kept, false);
+            open.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    favorites = true;
+                    onGuest();
+                }
+            });
+            both.addView(open, look.at(Look.WRAP, look.px(68), 0, 0, 0));
+        }
+        c.addView(both, look.wide(22));
         body.addView(look.scroll(c), new LinearLayout.LayoutParams(0, Look.FILL, 1));
     }
 
@@ -123,6 +151,30 @@ final class GuestPage implements Guest.Listener {
         side.addView(ends, look.wide(4));
         body.addView(side, look.at(look.px(CODE + 32), Look.WRAP, 0, 0, 16));
 
+        body.addView(videos(), new LinearLayout.LayoutParams(0, Look.FILL, 1));
+    }
+
+    /** What guests sent, or the favorites, under two tabs. */
+    private View videos() {
+        LinearLayout all = look.column();
+        final List<Guest.Wish> kept = Guest.favorites(look.context), shown = favorites ? kept : Guest.wishes;
+        LinearLayout tabs = look.row();
+        tabs.addView(tab(Words.of("From guests"), Guest.wishes.size(), false), look.at(Look.WRAP, look.px(52), 0, 0, 4));
+        tabs.addView(tab(Words.of("Favorites"), kept.size(), true), look.at(Look.WRAP, look.px(52), 0, 0, 0));
+        tabs.addView(new View(look.context), new LinearLayout.LayoutParams(0, 1, 1));
+        final List<Guest.Wish> next = new ArrayList<Guest.Wish>();
+        if (favorites) next.addAll(kept);
+        // The first one that came plays first.
+        else for (Guest.Wish w : shown) if (w.state == Guest.WAITS) next.add(0, w);
+        if (next.size() > 1) {
+            TextView play = look.button(Words.of("Play all"), true);
+            play.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { say(Guest.lineUp(look.context, next)); }
+            });
+            tabs.addView(play, look.at(Look.WRAP, look.px(52), 0, 8, 0));
+        }
+        all.addView(tabs, look.wide(0));
         LinearLayout list = look.column();
         if (!said.isEmpty()) {
             LinearLayout r = look.row();
@@ -137,55 +189,99 @@ final class GuestPage implements Guest.Listener {
             }
             list.addView(r, look.at(Look.FILL, Look.WRAP, 0, 4, 4));
         }
-        if (Guest.wishes.isEmpty()) {
+        if (shown.isEmpty()) {
             LinearLayout c = card();
-            c.addView(look.text(Words.of("Videos from your guests come here"), 23, Look.TEXT, true));
-            c.addView(look.text(Words.of("Tap Play when you're parked. The music stops while a video plays."), 20, Look.SOFT, false), look.wide(6));
+            c.addView(look.text(Words.of(favorites ? "No favorites yet" : "Videos from your guests come here"), 23, Look.TEXT, true));
+            c.addView(look.text(Words.of(favorites ? "Tap the star on a video to keep it here, also after guest mode ends." : "Tap Play when you're parked. The music stops while a video plays."), 20, Look.SOFT, false), look.wide(6));
             list.addView(c, look.wide(0));
         }
-        for (int i = 0; i < Guest.wishes.size(); i++) list.addView(row(Guest.wishes.get(i)), look.wide(list.getChildCount() == 0 ? 0 : 10));
-        body.addView(look.scroll(list), new LinearLayout.LayoutParams(0, Look.FILL, 1));
+        for (int i = 0; i < shown.size(); i++) list.addView(row(shown.get(i)), look.wide(list.getChildCount() == 0 ? 0 : 10));
+        ScrollView s = look.scroll(list);
+        // What was in view stays there when something changes.
+        final int before = place;
+        final ScrollView now = s;
+        scroll = s;
+        s.post(new Runnable() {
+            @Override
+            public void run() { now.scrollTo(0, before); }
+        });
+        all.addView(s, look.fillBelow(10));
+        return all;
+    }
+
+    private View tab(String name, int count, final boolean which) {
+        TextView t = look.text(count == 0 ? name : name + "  " + count, 20, favorites == which ? Look.ON_ACCENT : Look.SOFT, true);
+        Look.center(t);
+        t.setPadding(look.px(18), 0, look.px(18), 0);
+        t.setBackground(look.round(favorites == which ? look.accent : 0, 28));
+        t.setSelected(favorites == which);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                favorites = which;
+                scroll = null;
+                say(null);
+            }
+        });
+        return t;
+    }
+
+    private void say(String wrong) {
+        noPlayer = wrong == Guest.NO_PLAYER || wrong == Guest.NO_LIST;
+        said = wrong == null ? "" : Words.of(wrong);
+        onGuest();
     }
 
     private View row(final Guest.Wish w) {
         LinearLayout r = look.row();
         r.setBackground(look.round(Look.PANEL, 18));
-        r.setPadding(look.px(12), look.px(12), look.px(14), look.px(12));
+        r.setPadding(look.px(12), look.px(12), look.px(12), look.px(12));
         ImageView p = new ImageView(look.context);
         p.setBackground(look.round(Look.RAISED, 12));
         p.setClipToOutline(true);
         p.setScaleType(w.picture == null ? ImageView.ScaleType.CENTER_INSIDE : ImageView.ScaleType.CENTER_CROP);
         if (w.picture == null) p.setImageDrawable(SignIcon.alone(Signs.VIDEO, Look.SOFT, look.px(40)));
         else p.setImageBitmap(w.picture);
-        r.addView(p, look.at(look.px(142), look.px(80), 0, 0, 16));
+        r.addView(p, look.at(look.px(160), look.px(90), 0, 0, 16));
         LinearLayout words = look.column();
         TextView title = look.text(w.title == null ? Words.of("YouTube video") : w.title, 21, Look.TEXT, true);
-        title.setMaxLines(2);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        Look.oneLine(title);
         words.addView(title);
-        TextView from = look.text((w.name.isEmpty() ? Words.of("From a guest") : Words.of("From: ") + "\u2068" + w.name + "\u2069")
-                + (w.state == Guest.PLAYED ? " · " + Words.of("Played") : ""), 18, Look.SOFT, false);
-        Look.oneLine(from);
-        words.addView(from, look.wide(4));
+        LinearLayout under = look.row();
+        String who = favorites ? "" : w.name.isEmpty() ? Words.of("From a guest") : Words.of("From: ") + "\u2068" + w.name + "\u2069";
+        String how = w.state == Guest.PLAYED ? Words.of("Played") : w.state == Guest.LINED_UP ? Words.of("In the playlist") : "";
+        TextView from = look.text(how.isEmpty() ? who : who.isEmpty() ? how : how + " · " + who, 18, Look.SOFT, false);
+        from.setMaxLines(2);
+        from.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        under.addView(from, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        button(under, Signs.PLAY, "Play", w.state == Guest.WAITS ? look.accent : 0x24FFFFFF, w.state == Guest.WAITS ? Look.ON_ACCENT : Look.TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { say(Guest.play(look.context, w)); }
+        });
+        button(under, Signs.SONGS, "Add to playlist", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { say(Guest.lineUp(look.context, Collections.singletonList(w))); }
+        });
+        final boolean kept = Guest.favorite(look.context, w);
+        button(under, kept ? Signs.STAR : Signs.STAR_EMPTY, kept ? "Remove from favorites" : "Add to favorites", 0x24FFFFFF, kept ? look.accent : Look.TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { say(Guest.turnFavorite(look.context, w) ? null : "There's room for 50 favorites. Remove one first."); }
+        });
+        if (!favorites) {
+            button(under, Signs.CLOSE, "Remove", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { Guest.refuse(w); }
+            });
+        }
+        words.addView(under, look.wide(4));
         r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        TextView play = look.button(Words.of("Play"), w.state == Guest.WAITS);
-        play.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                String wrong = Guest.play(look.context, w);
-                noPlayer = wrong == Guest.NO_PLAYER;
-                said = wrong == null ? "" : Words.of(wrong);
-                onGuest();
-            }
-        });
-        r.addView(play, look.at(Look.WRAP, look.px(60), 0, 12, 0));
-        IconButton no = new IconButton(look.context);
-        no.set(Signs.CLOSE, Words.of("Remove"), 0x24FFFFFF, Look.TEXT);
-        no.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { Guest.refuse(w); }
-        });
-        r.addView(no, look.at(look.px(60), look.px(60), 0, 10, 0));
         return r;
+    }
+
+    private void button(LinearLayout row, int sign, String name, int circle, int color, View.OnClickListener does) {
+        IconButton b = new IconButton(look.context);
+        b.set(sign, Words.of(name), circle, color);
+        b.setOnClickListener(does);
+        row.addView(b, look.at(look.px(56), look.px(56), 0, 10, 0));
     }
 }

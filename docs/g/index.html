@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0e1217">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src 'self' https://www.googleapis.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <title>Play in the car</title>
 <!-- The guest's page of Bluetooth+. The part of the address after # is the secret of the code in the car.
      Browsers never send that part to a server. Everything this page sends is locked with it. -->
@@ -32,29 +32,62 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .hint { color: var(--soft); font-size: 15px; margin: 8px 0 0; }
 .bad { color: #ff9d90; }
 .name { margin-top: 20px; }
-ul { list-style: none; margin: 30px 0 0; padding: 0; }
+ul { list-style: none; margin: 16px 0 0; padding: 0; }
 li { display: flex; align-items: center; gap: 14px; background: var(--panel); border-radius: 16px; padding: 10px; margin-top: 10px; }
-li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--raised); }
+li img { width: 112px; flex: none; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--raised); }
+li div { flex: 1; min-width: 0; }
+li b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+li span { display: block; color: var(--soft); font-size: 15px; }
+li button { flex: none; height: 44px; padding: 0 18px; font-size: 16px; }
+.do { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+li button.star { width: 44px; padding: 0; font-size: 22px; background: none; color: var(--soft); }
+li button.star[aria-pressed=true] { color: var(--accent); }
+h2 { font-size: 19px; margin: 30px 0 0; }
+h2 + ul { margin-top: 0; }
+.tabs { display: flex; gap: 4px; background: var(--panel); border-radius: 26px; padding: 4px; margin-bottom: 18px; }
+.tabs button { flex: 1; height: 44px; padding: 0 8px; background: none; color: var(--soft); font-size: 16px; }
+.tabs button[aria-selected=true] { background: var(--raised); color: var(--text); }
 </style>
 </head>
 <body>
 <main>
   <h1 id="title"></h1>
   <p class="state" id="state" role="status"><span class="dot"></span><span id="said"></span></p>
-  <form id="form" hidden>
-    <label for="link" id="linkLabel"></label>
-    <div class="line">
-      <input id="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…" dir="ltr">
-      <button type="button" id="paste"></button>
+  <div id="form" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab0" aria-controls="pane0"></button>
+      <button type="button" role="tab" id="tab1" aria-controls="pane1"></button>
+      <button type="button" role="tab" id="tab2" aria-controls="pane2"></button>
     </div>
-    <p class="hint" id="hint"></p>
-    <img id="shot" alt="" hidden>
+    <form id="pane0" role="tabpanel" aria-labelledby="tab0">
+      <label for="link" id="linkLabel"></label>
+      <div class="line">
+        <input id="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…" dir="ltr">
+        <button type="button" id="paste"></button>
+      </div>
+      <p class="hint" id="hint"></p>
+      <img id="shot" alt="" hidden>
+      <button id="play" disabled></button>
+    </form>
+    <form id="pane1" role="tabpanel" aria-labelledby="tab1" hidden>
+      <label for="words" id="wordsLabel"></label>
+      <div class="line">
+        <input id="words" type="search" enterkeyhint="search" autocomplete="off" maxlength="80">
+        <button id="look"></button>
+      </div>
+      <p class="hint" id="found" role="status"></p>
+      <ul id="results"></ul>
+    </form>
+    <div id="pane2" role="tabpanel" aria-labelledby="tab2" hidden>
+      <p class="hint" id="none"></p>
+      <ul id="kept"></ul>
+    </div>
     <div class="name">
       <label for="name" id="nameLabel"></label>
       <input id="name" type="text" maxlength="24" autocomplete="given-name">
     </div>
-    <button id="play" disabled></button>
-  </form>
+  </div>
+  <h2 id="sentTitle" hidden></h2>
   <ul id="sent" aria-live="polite"></ul>
 </main>
 <script>
@@ -64,13 +97,17 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   var W = arabic ? {
     title: 'شغّل فيديو في السيارة', none: 'امسح الرمز الذي على شاشة السيارة لفتح هذه الصفحة.', old: 'هذا المتصفح قديم ولا يدعم هذه الصفحة.',
     wait: 'جارٍ الاتصال بالسيارة…', here: 'متصل بالسيارة', lost: 'لا يصل رد من السيارة. تأكد أن وضع الضيف ما زال مفتوحًا فيها وأن الإنترنت يعمل عندكما.', closed: 'أُنهي وضع الضيف. امسح الرمز الجديد للاستمرار.',
-    link: 'رابط YouTube', paste: 'لصق', hint: 'في YouTube اضغط مشاركة ثم نسخ الرابط.', bad: 'هذا ليس رابط فيديو من YouTube.', name: 'اسمك (اختياري)', play: 'شغّل في السيارة', sending: 'جارٍ الإرسال…',
-    s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
+    link: 'رابط YouTube', paste: 'لصق', hint: 'في YouTube اضغط مشاركة ثم نسخ الرابط.', bad: 'هذا ليس رابط فيديو من YouTube.', name: 'اسمك (اختياري)', play: 'أرسل إلى السيارة', sending: 'جارٍ الإرسال…',
+    tabs: ['رابط', 'بحث', 'المفضلة'], find: 'ابحث في YouTube', go: 'بحث', send: 'أرسل', finding: 'جارٍ البحث…', nothing: 'لا توجد نتائج.', out: 'يفتح البحث في YouTube. اضغط مشاركة ثم نسخ الرابط، ثم الصقه في تبويب رابط.', busy: 'البحث غير متاح هنا الآن. اضغط بحث مرة أخرى لفتحه في YouTube.',
+    empty: 'اضغط النجمة على فيديو ليبقى هنا على هذا الهاتف.', star: 'المفضلة', sentTitle: 'ما أرسلته', video: 'فيديو YouTube',
+    s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', queued: 'في قائمة تشغيل السيارة', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
   } : {
     title: 'Play a video in the car', none: 'Scan the code on the car\'s screen to open this page.', old: 'This browser is too old for this page.',
     wait: 'Connecting to the car…', here: 'Connected to the car', lost: 'No answer from the car. Check that guest mode is still open there, and that both of you have internet.', closed: 'Guest mode has ended. Scan the new code to go on.',
-    link: 'YouTube link', paste: 'Paste', hint: 'In YouTube, tap Share, then Copy link.', bad: 'This isn\'t a link to a YouTube video.', name: 'Your name (optional)', play: 'Play in the car', sending: 'Sending…',
-    s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
+    link: 'YouTube link', paste: 'Paste', hint: 'In YouTube, tap Share, then Copy link.', bad: 'This isn\'t a link to a YouTube video.', name: 'Your name (optional)', play: 'Send to the car', sending: 'Sending…',
+    tabs: ['Link', 'Search', 'Favorites'], find: 'Search YouTube', go: 'Search', send: 'Send', finding: 'Searching…', nothing: 'Nothing found.', out: 'The search opens in YouTube. Tap Share, then Copy link, and paste it under Link.', busy: 'Search isn\'t available here right now. Press Search again to open it in YouTube.',
+    empty: 'Tap the star on a video to keep it here, on this phone.', star: 'Favorite', sentTitle: 'What you sent', video: 'YouTube video',
+    s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', queued: 'In the car\'s playlist', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
   };
   if (arabic) { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
   function el(id) { return document.getElementById(id); }
@@ -81,6 +118,11 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   el('hint').textContent = W.hint;
   el('nameLabel').textContent = W.name;
   el('play').textContent = W.play;
+  el('wordsLabel').textContent = W.find;
+  el('look').textContent = W.go;
+  el('found').textContent = '';
+  el('none').textContent = W.empty;
+  el('sentTitle').textContent = W.sentTitle;
 
   function state(words, kind) { el('said').textContent = words; el('state').className = 'state ' + (kind || ''); }
 
@@ -252,22 +294,129 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   });
   try { el('name').value = localStorage.getItem('name') || ''; } catch (closed) {}
 
-  el('form').addEventListener('submit', function (e) {
+  // ---- A video in a list ------------------------------------------------------------------------------
+
+  // With a button to send it, or with words about how it goes.
+  function item(o, words) {
+    var li = document.createElement('li'), img = document.createElement('img'), box = document.createElement('div'), b = document.createElement('b'), star = document.createElement('button');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.src = picture(o.v);
+    b.textContent = o.name || W.video;
+    b.dir = 'auto';
+    box.appendChild(b);
+    if (words) box.appendChild(words);
+    li.appendChild(img);
+    li.appendChild(box);
+    star.type = 'button';
+    star.className = 'star';
+    star.dataset.v = o.v;
+    star.setAttribute('aria-label', W.star);
+    star.addEventListener('click', function () { turn(o); });
+    if (words) {
+      li.appendChild(star);
+    } else {
+      var go = document.createElement('button');
+      go.type = 'button';
+      go.textContent = W.send;
+      go.addEventListener('click', function () { give(o); });
+      var row = document.createElement('div');
+      row.className = 'do';
+      row.appendChild(go);
+      row.appendChild(star);
+      box.appendChild(row);
+    }
+    return li;
+  }
+
+  function give(o) {
+    var name = el('name').value.trim(), m = { k: 'play', i: id(), n: name, v: o.v, t: o.t || 0 }, words = document.createElement('span');
+    try { localStorage.setItem('name', name); } catch (closed) {}
+    words.textContent = W.sending;
+    el('sentTitle').hidden = false;
+    el('sent').insertBefore(item(o, words), el('sent').firstChild);
+    stars();
+    rows[m.i] = { video: m, words: words, tries: 0 };
+    send(m).then(function (sent) { if (sent && words.textContent === W.sending) words.textContent = W.s.sent; });
+  }
+
+  // ---- Favorites, only on this phone -----------------------------------------------------------------
+
+  var kept = [];
+  try { kept = JSON.parse(localStorage.getItem('favorites') || '[]').filter(function (o) { return o && /^[A-Za-z0-9_-]{11}$/.test(o.v); }); } catch (odd) {}
+  function has(v) { return kept.some(function (o) { return o.v === v; }); }
+  function turn(o) {
+    if (has(o.v)) kept = kept.filter(function (x) { return x.v !== o.v; });
+    else kept = [{ v: o.v, t: o.t || 0, name: String(o.name || '').slice(0, 200) }].concat(kept).slice(0, 100);
+    try { localStorage.setItem('favorites', JSON.stringify(kept)); } catch (closed) {}
+    favorites();
+  }
+  function favorites() {
+    el('kept').textContent = '';
+    kept.forEach(function (o) { el('kept').appendChild(item(o)); });
+    el('none').hidden = kept.length > 0;
+    stars();
+  }
+  function stars() {
+    Array.prototype.forEach.call(document.querySelectorAll('.star'), function (b) {
+      var is = has(b.dataset.v);
+      b.textContent = is ? '★' : '☆';
+      b.setAttribute('aria-pressed', is);
+    });
+  }
+
+  // ---- Search ------------------------------------------------------------------------------------------
+
+  // With a key from Google, the results show here. Without one, or when it has had enough for the day, YouTube opens.
+  var searchKey = '', asked = 0;
+  fetch('search.json').then(function (r) { return r.json(); }).then(function (o) { if (/^[A-Za-z0-9_-]{20,80}$/.test(o.key)) searchKey = o.key; }).catch(function () {}).then(function () { if (!searchKey) el('found').textContent = W.out; });
+  function plain(s) { return new DOMParser().parseFromString(s, 'text/html').documentElement.textContent; }
+  el('pane1').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = el('words').value.trim(), turn = ++asked;
+    if (!q) return;
+    var there = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+    el('results').textContent = '';
+    if (!searchKey) { window.open(there, '_blank', 'noopener'); return; }
+    el('found').textContent = W.finding;
+    el('words').blur();
+    fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&safeSearch=moderate&fields=items(id/videoId,snippet(title,channelTitle))&q=' + encodeURIComponent(q) + '&key=' + searchKey, { referrerPolicy: 'origin' }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (o) {
+      if (turn !== asked) return;
+      var all = (o.items || []).filter(function (x) { return x.id && /^[A-Za-z0-9_-]{11}$/.test(x.id.videoId); });
+      el('found').textContent = all.length ? '' : W.nothing;
+      all.forEach(function (x) { el('results').appendChild(item({ v: x.id.videoId, name: plain(x.snippet.title) })); });
+      stars();
+    }).catch(function () {
+      if (turn !== asked) return;
+      searchKey = '';
+      el('found').textContent = W.busy;
+    });
+  });
+
+  // ---- Tabs ----------------------------------------------------------------------------------------------
+
+  function show(n) {
+    for (var i = 0; i < 3; i++) {
+      el('pane' + i).hidden = i !== n;
+      el('tab' + i).setAttribute('aria-selected', i === n);
+    }
+  }
+  [0, 1, 2].forEach(function (i) {
+    el('tab' + i).textContent = W.tabs[i];
+    el('tab' + i).addEventListener('click', function () { show(i); });
+  });
+  show(0);
+  favorites();
+
+  el('pane0').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!video) return;
-    var name = el('name').value.trim(), o = { k: 'play', i: id(), n: name, v: video.v, t: video.t };
-    try { localStorage.setItem('name', name); } catch (closed) {}
-    var li = document.createElement('li'), img = document.createElement('img'), words = document.createElement('span');
-    img.alt = '';
-    img.src = picture(o.v);
-    words.textContent = W.sending;
-    li.appendChild(img);
-    li.appendChild(words);
-    el('sent').insertBefore(li, el('sent').firstChild);
-    rows[o.i] = { video: o, words: words, tries: 0 };
+    give(video);
     el('link').value = '';
     look();
-    send(o).then(function (sent) { if (sent && words.textContent === W.sending) words.textContent = W.s.sent; });
   });
 
   state(W.wait);
