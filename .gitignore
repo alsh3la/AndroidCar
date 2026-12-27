@@ -4,3 +4,4 @@ out/
 pass
 signing-key/
 original-app/
+*.idsig

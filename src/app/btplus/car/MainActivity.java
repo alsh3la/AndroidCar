@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9, NEWS = 10;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9, NEWS = 10, PRESETS = 11;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -322,7 +322,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         bar.addView(pills, new LinearLayout.LayoutParams(WRAP, WRAP));
         int[] order = {HOME, MAP, MUSIC, SONGS, CALLS}, signs = {Signs.HOME, Signs.PIN, Signs.NOTE, Signs.SONGS, Signs.PHONE};
         String[] names = {"Home", "Map", "Music", "Songs", "Calls"};
-        tabs = new TextView[NEWS + 1];
+        tabs = new TextView[PRESETS + 1];
         for (int n = 0; n < order.length; n++) {
             final int target = order[n];
             TextView t = look.text(Words.of(names[n]), 22, Look.SOFT, true);
@@ -467,6 +467,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == DRIVE) go(pageBeforeDrive);
         else if (page == VIDEOS) go(pageBeforeVideos);
         else if (page == NEWS) go(pageBeforeNews);
+        else if (page == PRESETS) go(SETUP);
         else if (page == APPS) go(HOME);
         else if (page == PHONES) backToSetup();
         else if (!Apps.isHome(this)) super.onBackPressed();
@@ -535,7 +536,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             tabs[i].setSelected(on);
         }
         pills.choose(chosen);
-        boolean inSetup = page == SETUP || page == PHONES || page == NEWS;
+        boolean inSetup = page == SETUP || page == PHONES || page == NEWS || page == PRESETS;
         setup.set(Signs.SLIDERS, Words.of("Setup"), inSetup ? look.accent : 0x24FFFFFF, inSetup ? Look.ON_ACCENT : Look.TEXT);
         setup.setSelected(inSetup);
         Theme.clear(root, page == HOME || page == DRIVE);
@@ -576,7 +577,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
                 : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view()
-                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : page == NEWS ? newsPage() : setupPage();
+                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : page == NEWS ? newsPage() : page == PRESETS ? presetsPage() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -586,6 +587,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private int pageBeforeVideos = SONGS;
+
+    private View presetsPage() {
+        return new PresetsPage(look, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { go(SETUP); }
+        }, appsRead).view();
+    }
 
     private View newsPage() {
         return new NewsPage(look, new View.OnClickListener() {
@@ -1051,8 +1059,15 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Night mode"), null, night), look.wide(12));
+        page.addView(look.setting(Words.of("Presets"), note("Idle videos, wallpapers, icons and apps from the list on GitHub."), action(Words.of("See presets"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Presets.working == null) Presets.said = "";
+                go(PRESETS);
+            }
+        })), look.wide(12));
         if (Theme.hasWallpaper(this)) {
-            page.addView(look.setting(Words.of("Wallpaper"), note("A picture from your iPhone."), action(Words.of("Remove"), new View.OnClickListener() {
+            page.addView(look.setting(Words.of("Wallpaper"), note("A picture from your phone or the presets."), action(Words.of("Remove"), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     Theme.removeWallpaper(MainActivity.this);

@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.40, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.41, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.40.apk](releases/bluetooth-plus-0.40.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.41.apk](releases/bluetooth-plus-0.41.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -55,6 +55,10 @@ It is off by default, and only phones that entered the code can send anything. R
 3. Type its code in the Remote.
 
 It is built with `remote/build.sh` and tested against the car app with `remote/test/test.sh`.
+
+## Presets
+
+**Setup > Look > Presets** shows idle videos, wallpapers, icon packs and apps from one list in this repository, with pictures. Nothing is downloaded or changed before a yes on the unit. [presets/README.md](presets/README.md) explains how to add an item.
 
 ## Updates, What's New and the log
 

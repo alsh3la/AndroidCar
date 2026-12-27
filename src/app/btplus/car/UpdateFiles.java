@@ -19,10 +19,12 @@ public final class UpdateFiles extends ContentProvider {
     @Override
     public boolean onCreate() { return true; }
 
-    /** The newer version or the one to go back to, and nothing else. */
+    /** The newer version, the one to go back to, or an app that the person chose from the presets, and nothing else. */
     private File file(Uri uri) {
-        return new File(getContext().getFilesDir(), GoBack.NAME.equals(uri.getLastPathSegment()) ? GoBack.NAME : Updater.APK_NAME);
+        return new File(getContext().getFilesDir(), name(uri.getLastPathSegment()));
     }
+
+    private static String name(String asked) { return GoBack.NAME.equals(asked) || Presets.APK.equals(asked) ? asked : Updater.APK_NAME; }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {

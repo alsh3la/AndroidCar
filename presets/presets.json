@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "sample-stars",
+      "type": "idle",
+      "name": "Sample: Night stars",
+      "about": "A short video that repeats without a cut.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars.mp4"
+    },
+    {
+      "id": "sample-dusk",
+      "type": "wallpaper",
+      "name": "Sample: Dusk",
+      "about": "A wallpaper with warm colors.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk.jpg"
+    },
+    {
+      "id": "sample-night",
+      "type": "wallpaper",
+      "name": "Sample: Night",
+      "about": "A dark wallpaper.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-night-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-night.jpg"
+    },
+    {
+      "id": "sample-gold-icons",
+      "type": "icons",
+      "name": "Sample: Gold icons",
+      "about": "Changes the shortcuts of Bluetooth+, such as Map and Driving screen.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-gold-icons-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-gold-icons.zip"
+    },
+    {
+      "id": "sample-app",
+      "type": "app",
+      "name": "Sample: App",
+      "about": "A tiny app that only says that it works.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app.apk"
+    }
+  ]
+}

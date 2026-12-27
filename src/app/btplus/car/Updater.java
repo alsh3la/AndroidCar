@@ -30,7 +30,7 @@ final class Updater {
     private Updater() {}
 
     interface Progress {
-        void downloaded(int percent);
+        void downloaded(int percent) throws IOException;
     }
 
     static final class Release {
@@ -83,10 +83,18 @@ final class Updater {
     static File download(Context c, Release r, String name, Progress progress) throws IOException {
         File f = new File(c.getFilesDir(), name);
         File part = new File(c.getFilesDir(), name + ".part");
-        URLConnection u = open(r.apkUrl);
+        download(r.apkUrl, part, LARGEST, progress);
+        f.delete();
+        if (!part.renameTo(f)) throw new IOException("couldn't save the download");
+        return f;
+    }
+
+    /** Blocking. Writes what is at an address into a file. */
+    static void download(String url, File to, long largest, Progress progress) throws IOException {
+        URLConnection u = open(url);
         long total = u.getContentLength();
         InputStream in = u.getInputStream();
-        FileOutputStream out = new FileOutputStream(part);
+        FileOutputStream out = new FileOutputStream(to);
         try {
             byte[] b = new byte[65536];
             long got = 0;
@@ -94,7 +102,7 @@ final class Updater {
             for (int n; (n = in.read(b)) > 0; ) {
                 out.write(b, 0, n);
                 got += n;
-                if (got > LARGEST) throw new IOException("the update is too big");
+                if (got > largest) throw new IOException("the file is too big");
                 int pc = total > 0 ? (int) (got * 100 / total) : -1;
                 if (progress != null && pc != last) {
                     progress.downloaded(pc);
@@ -106,10 +114,7 @@ final class Updater {
             out.close();
             in.close();
         }
-        if (part.length() == 0) throw new IOException("the download was empty");
-        f.delete();
-        if (!part.renameTo(f)) throw new IOException("couldn't save the download");
-        return f;
+        if (to.length() == 0) throw new IOException("the download was empty");
     }
 
     /**

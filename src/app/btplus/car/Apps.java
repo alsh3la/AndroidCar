@@ -26,6 +26,8 @@ final class Apps {
     /** How many favorites fit on the home page. */
     static final int ON_HOME = 5;
     private static final int MOST_RECENT = 10;
+    /** What an icon pack can have a picture for, besides the apps. */
+    static final String[] SHORTCUTS = {"favorites", "all", "drive", "map", "home", "work", "keypad", "night", "video", "watch", "wifi"};
     /** Shortcuts have an id that starts like this, and apps the name of their activity. */
     static final String DO = "do:", LIST = "do:list:";
     private static final String ALIAS = "app.btplus.car.HomeScreen";
@@ -41,7 +43,7 @@ final class Apps {
         App(String id, String name, Drawable icon) {
             this.id = id;
             this.name = name;
-            this.icon = icon;
+            this.icon = id.startsWith(DO) ? IconPack.shortcut(id, icon) : icon;
         }
 
         @Override
@@ -70,11 +72,13 @@ final class Apps {
             public void run() {
                 PackageManager m = context.getPackageManager();
                 final List<App> found = new ArrayList<App>();
+                java.util.Map<String, Drawable> pack = IconPack.all(context);
                 for (ResolveInfo i : m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
                     if (i.activityInfo.packageName.equals(context.getPackageName())) continue;
                     String id = new ComponentName(i.activityInfo.packageName, i.activityInfo.name).flattenToString();
+                    Drawable mine = pack.get(id);
                     try {
-                        found.add(new App(id, i.loadLabel(m).toString().trim(), i.loadIcon(m)));
+                        found.add(new App(id, i.loadLabel(m).toString().trim(), mine != null ? mine : i.loadIcon(m)));
                     } catch (RuntimeException broken) {
                         // One broken app must not hide the others.
                     }
