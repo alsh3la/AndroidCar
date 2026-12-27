@@ -1,4 +1,4 @@
 39
 0.39
 https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.39.apk
-Experimental: the phone link goes on behind other apps and looks for the phone's hotspot again when it drops or starts late. A button press on the phone is never lost or counted twice. Turn it off in Setup > Phone link > Keep the link alive.
+Experimental: the phone link goes on behind other apps and looks for the phone's hotspot again when it drops or starts late. A button press that got lost on the way is sent again and counts once. Turn it off in Setup > Phone link > Keep the link alive.
