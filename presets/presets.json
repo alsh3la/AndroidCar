@@ -33,14 +33,6 @@
       "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-gold-icons.zip"
     },
     {
-      "id": "sample-app",
-      "type": "app",
-      "name": "Sample: App",
-      "about": "A tiny app that only says that it works.",
-      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app-preview.jpg",
-      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app.apk"
-    },
-    {
       "id": "nuvio",
       "type": "app",
       "name": "Nuvio",
