@@ -203,7 +203,8 @@ final class Presets {
                     words = stop ? Words.of("Stopped. Nothing changed.") : why(e, i);
                     UsbLog.add("preset " + i.type + (stop ? ": stopped" : " failed: " + e.getClass().getSimpleName()
                             + (e instanceof Updater.Refused ? " " + ((Updater.Refused) e).code : "")
-                            + (e.getCause() != null ? ", " + e.getCause().getClass().getSimpleName() : "") + ", " + i.host()));
+                            + (e.getCause() != null ? ", " + e.getCause().getClass().getSimpleName() : "")
+                            + (e.getClass() == IOException.class ? ", " + e.getMessage() : "") + ", " + i.host()));
                 }
                 end(words);
             }
@@ -274,7 +275,7 @@ final class Presets {
         try {
             if (i.type.equals(WALLPAPER)) {
                 download(i, f, LARGEST_PICTURE, null, 0);
-                if (!Theme.keepWallpaper(c, Lyrics.readAll(f))) throw new Problem("The link doesn't lead to a picture.");
+                if (!Theme.keepWallpaper(c, f)) throw new Problem("The link doesn't lead to a picture.");
                 prefs(c).edit().putString("wallpaper", i.id).putLong("wallpaperAt", Theme.wallpaperFile(c).lastModified()).apply();
                 wallpaperChanged(c);
                 return Words.of("The new wallpaper is on.");

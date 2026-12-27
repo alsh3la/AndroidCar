@@ -204,6 +204,8 @@ final class Updater {
 
     /** The link of a file's page on GitHub, as the browser shows it, becomes the link of the file itself. */
     static String direct(String url) {
+        // Spaces and letters such as Arabic ones, as in a name that was typed by hand.
+        url = Uri.encode(url, ":/?#[]@!$&'()*+,;=%");
         Matcher m = GITHUB_FILE.matcher(url);
         return m.matches() ? "https://raw.githubusercontent.com/" + m.group(1) + "/" + m.group(2) : url;
     }

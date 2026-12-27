@@ -1,4 +1,4 @@
-440
-0.44
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.44.apk
-Experimental: preset links to GitHub and other sites work on older Androids, and a failed download says why.
+450
+0.45
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.45.apk
+Fixed: preset wallpapers over 1 MB work now.

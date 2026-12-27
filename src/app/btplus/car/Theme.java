@@ -37,7 +37,7 @@ final class Theme {
             own("Ruby", 0x17090D, 0x281218, 0x3F1C26, 0xFF6B81),
             own("Violet", 0x120B1E, 0x1F1533, 0x30214D, 0xC39BFF),
             own("Gold", 0x14110A, 0x231E12, 0x3A311C, 0xF2C94C)};
-    private static final int LARGEST = 64 << 10;
+    private static final int LARGEST = 64 << 10, LARGEST_KEPT = 1 << 20, WIDEST_KEPT = 2560;
 
     String name = "Midnight";
     int background, panel, raised, text = 0xFFF1F4F7, soft = 0xFFA3AFBC, accent;
@@ -73,6 +73,34 @@ final class Theme {
             out.getFD().sync();
         } finally {
             out.close();
+        }
+        return part.renameTo(wallpaperFile(c));
+    }
+
+    /**
+     * Keeps a picture from a file. A large photo is made smaller first, or it would take time and
+     * memory at every start. False when it isn't a picture.
+     */
+    static boolean keepWallpaper(Context c, File f) throws IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return false;
+        File part = new File(c.getFilesDir(), "wallpaper.part");
+        if (f.length() <= LARGEST_KEPT && o.outWidth <= WIDEST_KEPT) {
+            part.delete();
+            if (!f.renameTo(part)) throw new IOException("couldn't keep the picture");
+            return part.renameTo(wallpaperFile(c));
+        }
+        Bitmap b = decode(f);
+        if (b == null) throw new IOException("the picture couldn't be read");
+        FileOutputStream out = new FileOutputStream(part);
+        try {
+            if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) throw new IOException("couldn't keep the picture");
+            out.getFD().sync();
+        } finally {
+            out.close();
+            b.recycle();
         }
         return part.renameTo(wallpaperFile(c));
     }
