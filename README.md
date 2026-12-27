@@ -70,7 +70,7 @@ A guest can choose a video for the car from their own phone, with no app and wit
 
 The code is new each time and stops working when guest mode ends, by hand or after 30 minutes without use. The link travels through [ntfy](https://ntfy.sh), a public message service, locked with a key that is only in the code, so the service can't read it. A guest can only name a YouTube video. They can't see or change anything in the car.
 
-The page is `docs/g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /docs**. `test/guest-page.js` runs the page against the app.
+The page is `g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /(root)**. `test/guest-page.js` runs the page against the app.
 
 ## Updates, What's New and the log
 
