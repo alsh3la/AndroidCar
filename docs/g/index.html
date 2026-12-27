@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0e1217">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src https://ntfy.sh http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <title>Play in the car</title>
 <!-- The guest's page of Bluetooth+. The part of the address after # is the secret of the code in the car.
      Browsers never send that part to a server. Everything this page sends is locked with it. -->
@@ -63,12 +63,12 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   var arabic = /^ar/i.test(navigator.language || '');
   var W = arabic ? {
     title: 'شغّل فيديو في السيارة', none: 'امسح الرمز الذي على شاشة السيارة لفتح هذه الصفحة.', old: 'هذا المتصفح قديم ولا يدعم هذه الصفحة.',
-    wait: 'جارٍ الاتصال بالسيارة…', here: 'متصل بالسيارة', lost: 'لا يصل رد من السيارة. تأكد أن الإنترنت يعمل عندكما.', closed: 'أُنهي وضع الضيف. امسح الرمز الجديد للاستمرار.',
+    wait: 'جارٍ الاتصال بالسيارة…', here: 'متصل بالسيارة', lost: 'لا يصل رد من السيارة. تأكد أن وضع الضيف ما زال مفتوحًا فيها وأن الإنترنت يعمل عندكما.', closed: 'أُنهي وضع الضيف. امسح الرمز الجديد للاستمرار.',
     link: 'رابط YouTube', paste: 'لصق', hint: 'في YouTube اضغط مشاركة ثم نسخ الرابط.', bad: 'هذا ليس رابط فيديو من YouTube.', name: 'اسمك (اختياري)', play: 'شغّل في السيارة', sending: 'جارٍ الإرسال…',
     s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
   } : {
     title: 'Play a video in the car', none: 'Scan the code on the car\'s screen to open this page.', old: 'This browser is too old for this page.',
-    wait: 'Connecting to the car…', here: 'Connected to the car', lost: 'No answer from the car. Check that both of you have internet.', closed: 'Guest mode has ended. Scan the new code to go on.',
+    wait: 'Connecting to the car…', here: 'Connected to the car', lost: 'No answer from the car. Check that guest mode is still open there, and that both of you have internet.', closed: 'Guest mode has ended. Scan the new code to go on.',
     link: 'YouTube link', paste: 'Paste', hint: 'In YouTube, tap Share, then Copy link.', bad: 'This isn\'t a link to a YouTube video.', name: 'Your name (optional)', play: 'Play in the car', sending: 'Sending…',
     s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
   };
@@ -84,15 +84,15 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
 
   function state(words, kind) { el('said').textContent = words; el('state').className = 'state ' + (kind || ''); }
 
-  // Another service only for tests on the same computer.
-  var service = 'https://ntfy.sh/', local = location.hostname === '127.0.0.1' && /[?&]s=(http:\/\/127\.0\.0\.1:\d+\/)$/.exec(location.search);
-  if (local) service = local[1];
+  // Open message services. The car listens to both, so one can be down. Another one only for tests on the same computer.
+  var services = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], local = location.hostname === '127.0.0.1' && /[?&]s=(ws:\/\/127\.0\.0\.1:\d+\/mqtt)$/.exec(location.search);
+  if (local) services = [local[1]];
   // A new scan while this page is open brings a new secret.
   addEventListener('hashchange', function () { location.reload(); });
   var secret = location.hash.slice(1);
   if (!/^[A-Za-z0-9_-]{22}$/.test(secret)) { state(W.none, 'off'); return; }
-  if (!window.crypto || !crypto.subtle || !window.EventSource || !window.fetch) { state(W.old, 'off'); return; }
-  var text = new TextEncoder(), key, topicIn, topicOut, met = false, over = false, rows = {}, video = null;
+  if (!window.crypto || !crypto.subtle || !window.WebSocket || !window.TextDecoder) { state(W.old, 'off'); return; }
+  var text = new TextEncoder(), key, topicIn, topicOut, met = false, over = false, rows = {}, video = null, lines = [], tries = 0;
 
   function hash(use) { return crypto.subtle.digest('SHA-256', text.encode(use + ':' + secret)).then(function (b) { return new Uint8Array(b); }); }
   function topic(b) { return 'bp' + Array.prototype.map.call(b.slice(0, 15), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
@@ -100,35 +100,132 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   function decode(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); }); }
   function id() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(10)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
 
+  // ---- The line to the car: MQTT 3.1.1 over a WebSocket ----------------------------------------------
+
+  function words(s) { var b = text.encode(s); return [b.length >> 8, b.length & 255].concat(Array.from(b)); }
+  function packet(kind, body) {
+    var n = body.length, size = [];
+    do { size.push(n > 127 ? n % 128 | 128 : n); n = Math.floor(n / 128); } while (n);
+    return new Uint8Array([kind].concat(size, body));
+  }
+
+  function line(url) {
+    var l = { up: false }, w, wait = 1500, timer, ping;
+    l.open = function () {
+      clearTimeout(timer);
+      if (over) return;
+      if (w) { w.onclose = null; w.close(); }
+      l.up = false;
+      var me = w = new WebSocket(url, 'mqtt'), got = [];
+      me.binaryType = 'arraybuffer';
+      me.onopen = function () { me.send(packet(0x10, words('MQTT').concat([4, 2, 0, 60], words('bp' + id())))); };
+      me.onmessage = function (e) {
+        got = got.concat(Array.from(new Uint8Array(e.data)));
+        for (;;) {
+          var n = 0, at = 1, shift = 0, b;
+          do {
+            if (at >= got.length) return;
+            b = got[at++];
+            n |= (b & 127) << shift;
+            shift += 7;
+          } while (b & 128 && shift < 28);
+          if (n > 8192) { me.close(); return; }
+          if (got.length < at + n) return;
+          var kind = got[0], body = got.slice(at, at + n);
+          got = got.slice(at + n);
+          if (kind >> 4 === 2) {
+            if (body[1]) { me.close(); return; }
+            me.send(packet(0x82, [0, 1].concat(words(topicOut), 0)));
+          } else if (kind >> 4 === 9) {
+            if (body[2] & 128) { me.close(); return; }
+            l.up = true;
+            wait = 1500;
+            clearInterval(ping);
+            ping = setInterval(function () { if (me.readyState === 1) me.send(packet(0xC0, [])); }, 40000);
+            ready();
+          } else if (kind >> 4 === 3) {
+            heard(String.fromCharCode.apply(null, body.slice(2 + (body[0] << 8 | body[1]) + (kind & 6 ? 2 : 0))));
+          }
+        }
+      };
+      me.onclose = function () {
+        l.up = false;
+        clearInterval(ping);
+        timer = setTimeout(l.open, wait);
+        wait = Math.min(20000, wait * 2);
+      };
+    };
+    l.say = function (s) { if (l.up && w.readyState === 1) { w.send(packet(0x30, words(topicIn).concat(Array.from(text.encode(s))))); return true; } return false; };
+    l.close = function () { clearTimeout(timer); clearInterval(ping); if (w) { w.onclose = null; w.close(); } };
+    return l;
+  }
+
   function send(o) {
     var iv = crypto.getRandomValues(new Uint8Array(12));
     return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, text.encode(JSON.stringify(o))).then(function (b) {
-      var all = new Uint8Array(12 + b.byteLength);
+      var all = new Uint8Array(12 + b.byteLength), s, sent = false;
       all.set(iv);
       all.set(new Uint8Array(b), 12);
-      return fetch(service + topicIn, { method: 'POST', body: code(all), referrerPolicy: 'no-referrer' });
-    }).then(function (r) { if (!r.ok) throw new Error(r.status); });
+      s = code(all);
+      lines.forEach(function (l) { sent = l.say(s) || sent; });
+      return sent;
+    });
   }
 
-  function heard(e) {
+  function heard(message) {
     var all;
-    try { all = decode(JSON.parse(e.data).message); } catch (odd) { return; }
+    try { all = decode(message); } catch (odd) { return; }
     crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12)).then(function (b) {
-      var o = JSON.parse(new TextDecoder().decode(b));
-      if (o.s === 'closed') { over = true; el('form').hidden = true; state(W.closed, 'off'); return; }
+      var o = JSON.parse(new TextDecoder().decode(b)), r = rows[o.i];
       if (over) return;
-      if (!met) { met = true; state(W.here, 'on'); }
-      if (rows[o.i] && W.s[o.s]) rows[o.i].textContent = W.s[o.s];
+      if (o.s === 'closed') {
+        over = true;
+        lines.forEach(function (l) { l.close(); });
+        el('form').hidden = true;
+        state(W.closed, 'off');
+        return;
+      }
+      met = true;
+      state(W.here, 'on');
+      if (r && W.s[o.s]) {
+        r.words.textContent = W.s[o.s];
+        r.answered = true;
+        r.done = o.s !== 'waiting';
+      }
     }).catch(function () {});
   }
 
-  function hello(turn) {
-    if (met || over) return;
-    if (turn === 4) state(W.lost, 'off');
-    if (turn > 12) return;
-    send({ k: 'hi', i: id() }).catch(function () {});
-    setTimeout(function () { hello(turn + 1); }, turn < 3 ? 4000 : 10000);
+  // Greets the car, and sends again what has no answer yet. The car counts each video once.
+  function ready() {
+    send({ k: 'hi', i: id() });
+    Object.keys(rows).forEach(function (i) { if (!rows[i].done) send(rows[i].video); });
   }
+
+  // Looks after everything once in a while.
+  setInterval(function () {
+    if (over || !key) return;
+    tries++;
+    if (!met) {
+      if (tries >= 4) state(W.lost, 'off');
+      if (tries < 40) send({ k: 'hi', i: id() });
+    }
+    Object.keys(rows).forEach(function (i) {
+      var r = rows[i];
+      if (r.answered || r.done) return;
+      if (++r.tries > 6) {
+        r.done = true;
+        r.words.textContent = W.s.failed;
+      } else {
+        send(r.video);
+      }
+    });
+  }, 4000);
+
+  // A phone cuts the lines while another app, such as YouTube, is in front.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || over) return;
+    lines.forEach(function (l) { l.open(); });
+  });
 
   // ---- The link ------------------------------------------------------------------------------
 
@@ -167,10 +264,10 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
     li.appendChild(img);
     li.appendChild(words);
     el('sent').insertBefore(li, el('sent').firstChild);
-    rows[o.i] = words;
+    rows[o.i] = { video: o, words: words, tries: 0 };
     el('link').value = '';
     look();
-    send(o).then(function () { if (words.textContent === W.sending) words.textContent = W.s.sent; }, function () { words.textContent = W.s.failed; });
+    send(o).then(function (sent) { if (sent && words.textContent === W.sending) words.textContent = W.s.sent; });
   });
 
   state(W.wait);
@@ -181,8 +278,8 @@ li img { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10
   }).then(function (k) {
     key = k;
     el('form').hidden = false;
-    new EventSource(service + topicOut + '/sse?since=10m').onmessage = heard;
-    hello(0);
+    lines = services.map(line);
+    lines.forEach(function (l) { l.open(); });
   });
 })();
 </script>

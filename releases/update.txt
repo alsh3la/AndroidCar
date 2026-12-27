@@ -1,4 +1,4 @@
-470
-0.47
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.47.apk
-Experimental: guest mode. A guest scans a code on the car's screen and sends a YouTube link from their own phone. It plays only after your tap.
+480
+0.48
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.48.apk
+Experimental: guest mode works again. It moved to other message services, reconnects by itself and sends a lost video again. Update before using guest mode.

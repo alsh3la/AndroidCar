@@ -37,7 +37,7 @@ final class Updater {
     private static String manifest = MANIFEST, backManifest = "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/back.txt";
 
     /** Asks Android's own check whether the certificate is for this site, in so many words, so that no system leaves it out. */
-    private static final HostnameVerifier NAME = new HostnameVerifier() {
+    static final HostnameVerifier NAME = new HostnameVerifier() {
         @Override
         public boolean verify(String host, SSLSession session) {
             return HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session);
@@ -132,34 +132,6 @@ final class Updater {
             in.close();
         }
         if (to.length() == 0) throw new IOException("the download was empty");
-    }
-
-    /** Blocking. Sends a short text. */
-    static void post(String url, byte[] text) throws IOException {
-        SSLSocketFactory newer = null;
-        for (int turn = 0; ; turn++) {
-            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-            try {
-                h.setConnectTimeout(CONNECT_MS);
-                h.setReadTimeout(10000);
-                if (h instanceof HttpsURLConnection && newer != null) {
-                    ((HttpsURLConnection) h).setSSLSocketFactory(newer);
-                    ((HttpsURLConnection) h).setHostnameVerifier(NAME);
-                }
-                h.setRequestMethod("POST");
-                h.setDoOutput(true);
-                h.setFixedLengthStreamingMode(text.length);
-                h.setRequestProperty("Content-Type", "text/plain");
-                h.getOutputStream().write(text);
-                if (h.getResponseCode() / 100 != 2) throw new Refused(h.getResponseCode());
-                return;
-            } catch (SSLException unknown) {
-                newer = Roots.factory();
-                if (turn > 0 || newer == null) throw unknown;
-            } finally {
-                h.disconnect();
-            }
-        }
     }
 
     /** Blocking. Some bytes from the middle of a file. Fails when the server can only send all of it. */

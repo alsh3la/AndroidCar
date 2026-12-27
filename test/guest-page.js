@@ -6,9 +6,10 @@ const { chromium, devices } = require('playwright');
   const c = await b.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read', 'clipboard-write'] });
   const p = await c.newPage(), wrong = [];
   p.on('pageerror', e => wrong.push(e.message));
+  p.on('console', m => console.log('page says: ' + m.text()));
   // Pictures come from the internet, which a test doesn't need.
   await c.route('https://i.ytimg.com/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="#345a80"/><path d="M135 60l60 30-60 30z" fill="#fff"/></svg>' }));
-  await p.goto(base + 'page?s=' + base + '#' + secret);
+  await p.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt' + '#' + secret);
   await p.getByText('Connected to the car').waitFor({ timeout: 20000 });
   await p.fill('#link', 'https://example.com/watch?v=dQw4w9WgXcQ');
   if (!await p.isDisabled('#play')) throw new Error('takes any link');
@@ -19,14 +20,16 @@ const { chromium, devices } = require('playwright');
   }
   await p.fill('#link', 'https://youtu.be/AAAAAAAAAA1?si=x&t=1m5s');
   await p.fill('#name', 'Sara');
+  // Back from another app, the lines are new and everything goes on.
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await p.screenshot({ path: out + '500-guest-phone.png' });
   await p.click('#play');
   await p.getByText('Playing in the car').waitFor({ timeout: 30000 });
   await p.screenshot({ path: out + '501-guest-phone-playing.png' });
   const a = await b.newContext({ ...devices['Pixel 5'], locale: 'ar' }), q = await a.newPage();
-  await q.goto(base + 'page?s=' + base);
+  await q.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt');
   await q.getByText('امسح الرمز').waitFor();
-  await q.goto(base + 'page?s=' + base + '#' + secret);
+  await q.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt' + '#' + secret);
   await q.locator('#form').waitFor();
   await q.screenshot({ path: out + '503-guest-phone-ar.png' });
   await p.getByText('Guest mode has ended').waitFor({ timeout: 30000 });

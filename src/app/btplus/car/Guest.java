@@ -15,17 +15,15 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.nio.charset.Charset;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,14 +33,15 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Guest mode. A guest scans the code on the screen, and a web page sends the name of a YouTube video
- * through a message service on the internet. The code holds a secret made new each time. Every message is
- * locked with it, so the service can't read them, and nobody without the code can send one. A message
+ * through open message services on the internet, two at once in case one is down. The code holds a secret made new each time. Every message is
+ * locked with it, so the services can't read them, and nobody without the code can send one. A message
  * can only name a video and never plays anything by itself: that takes a tap on this unit.
  */
-final class Guest {
+final class Guest implements GuestLine.Ear {
     static final String PAGE = "https://alsh3la.github.io/AndroidCar/g/#";
-    private static String service = "https://ntfy.sh/";
-    private static final int MOST = 20, LONGEST = 8192, READ_MS = 100000, END_MS = 30 * 60000;
+    /** The page uses the same ones. They take messages from web pages, which ntfy.sh doesn't. */
+    private static String[] services = {"wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"};
+    private static final int MOST = 20, END_MS = 30 * 60000;
     private static final Charset UTF = Charset.forName("UTF-8");
 
     static final int WAITS = 0, PLAYED = 1;
@@ -70,7 +69,7 @@ final class Guest {
     /** The page that is open, or null. Like the rest here, only for the main thread. */
     static Listener listener;
     static final List<Wish> wishes = new ArrayList<Wish>();
-    /** Whether the service can be reached now, and whether a guest has the page open. */
+    /** Whether a service can be reached now, and whether a guest has the page open. */
     static boolean connected, met;
     private static Guest now;
 
@@ -84,10 +83,10 @@ final class Guest {
     private final String secret, in, out;
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
-    private final Set<String> known = new HashSet<String>();
+    /** What was answered to each message, for when it comes again because the answer got lost. */
+    private final Map<String, String> known = new HashMap<String, String>();
+    private final List<GuestLine> lines = new ArrayList<GuestLine>();
     private final ExecutorService answers = Executors.newSingleThreadExecutor();
-    private volatile boolean over;
-    private volatile HttpURLConnection line;
 
     private Guest(Context c) {
         context = c.getApplicationContext();
@@ -111,11 +110,8 @@ final class Guest {
         wishes.clear();
         connected = met = false;
         now = new Guest(c);
-        final Guest g = now;
-        new Thread("guest") {
-            @Override
-            public void run() { g.hear(); }
-        }.start();
+        for (String s : services) now.lines.add(new GuestLine(s, now.in, now));
+        for (GuestLine l : now.lines) l.start();
         awake();
         LinkService.follow(c);
         UsbLog.add("guest mode: on");
@@ -129,18 +125,16 @@ final class Guest {
         final Guest g = now;
         now = null;
         g.answer("", "closed");
-        g.over = true;
+        // After the last word, the lines go down.
+        g.answers.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (GuestLine l : g.lines) l.end();
+            }
+        });
         g.answers.shutdown();
         wishes.clear();
         connected = met = false;
-        // Closing a connection can wait for the network.
-        new Thread("guest-end") {
-            @Override
-            public void run() {
-                HttpURLConnection l = g.line;
-                if (l != null) l.disconnect();
-            }
-        }.start();
         LinkService.follow(g.context);
         UsbLog.add("guest mode: off");
         tell();
@@ -298,50 +292,29 @@ final class Guest {
         answers.execute(new Runnable() {
             @Override
             public void run() {
-                try {
-                    Updater.post(service + out, lock(new JSONObject().put("i", id).put("s", state).toString()).getBytes(UTF));
-                } catch (Exception lost) {
-                    // The guest sees no answer. The wish is here anyway.
+                synchronized (known) {
+                    if (known.containsKey(id)) known.put(id, state);
                 }
+                send(id, state);
             }
         });
     }
 
-    private void hear() {
-        String last = "all";
-        int wait = 2000;
-        while (!over) {
-            try {
-                HttpURLConnection h = (HttpURLConnection) Updater.open(service + in + "/json?since=" + last, "GET", READ_MS);
-                line = h;
-                if (over) h.disconnect();
-                reach(true);
-                wait = 2000;
-                InputStream s = h.getInputStream();
-                StringBuilder text = new StringBuilder();
-                for (int b; !over && (b = s.read()) >= 0; ) {
-                    if (b != '\n') {
-                        if (text.length() > LONGEST) throw new IOException("too long");
-                        // The locked messages have only plain letters.
-                        text.append((char) b);
-                        continue;
-                    }
-                    String id = heard(text.toString());
-                    if (id != null) last = id;
-                    text.setLength(0);
-                }
-            } catch (IOException gone) {
-                reach(false);
-            } catch (RuntimeException odd) {
-                reach(false);
-            }
-            if (over) return;
-            android.os.SystemClock.sleep(wait);
-            wait = Math.min(30000, wait * 2);
+    private void send(String id, String state) {
+        String text;
+        try {
+            text = lock(new JSONObject().put("i", id).put("s", state).toString());
+        } catch (Exception never) {
+            return;
         }
+        for (GuestLine l : lines) l.say(out, text);
     }
 
-    private void reach(final boolean yes) {
+    @Override
+    public void changed() {
+        boolean any = false;
+        for (GuestLine l : lines) any |= l.up();
+        final boolean yes = any;
         MAIN.post(new Runnable() {
             @Override
             public void run() {
@@ -352,26 +325,33 @@ final class Guest {
         });
     }
 
-    /** Returns the service's own number of the message, or null when it wasn't one. */
-    private String heard(String text) {
-        String number;
+    @Override
+    public void message(String text) {
         JSONObject o;
         try {
-            JSONObject all = new JSONObject(text);
-            if (!all.optString("event").equals("message")) return null;
-            number = all.getString("id");
-            if (!number.matches("[A-Za-z0-9]{1,40}")) return null;
-            o = new JSONObject(unlock(all.getString("message")));
+            o = new JSONObject(unlock(text));
         } catch (JSONException odd) {
-            return null;
+            return;
         } catch (GeneralSecurityException notFromThisCode) {
-            return null;
+            return;
         } catch (IllegalArgumentException notLocked) {
-            return null;
+            return;
         }
         final String id = o.optString("i"), kind = o.optString("k");
-        // The same message twice counts once.
-        if (!id.matches("[a-z0-9]{8,32}") || known.size() > 2000 || !known.add(id)) return number;
+        if (!id.matches("[a-z0-9]{8,32}")) return;
+        // The same message twice counts once. It comes over both lines, and again when the guest got no answer.
+        final String before;
+        synchronized (known) {
+            before = known.get(id);
+            if (before == null) {
+                if (known.size() > 2000) return;
+                known.put(id, "");
+            }
+        }
+        if (before != null) {
+            if (!before.isEmpty() && !answers.isShutdown()) answer(id, before);
+            return;
+        }
         if (kind.equals("hi")) {
             MAIN.post(new Runnable() {
                 @Override
@@ -387,6 +367,5 @@ final class Guest {
             if (name.length() > 24) name = name.substring(0, 24);
             wish(new Wish(id, name, o.optString("v"), Math.max(0, Math.min(86400, o.optInt("t")))));
         }
-        return number;
     }
 }
