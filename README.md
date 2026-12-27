@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.46, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.47, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.46.apk](releases/bluetooth-plus-0.46.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.47.apk](releases/bluetooth-plus-0.47.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -59,6 +59,18 @@ It is built with `remote/build.sh` and tested against the car app with `remote/t
 ## Grim-Store
 
 **Setup > Look > Grim-Store** shows looks, clocks, wallpapers, icon packs, idle videos, start sounds and apps from one list in this repository, with pictures. Nothing is downloaded or changed before a yes on the unit. [presets/README.md](presets/README.md) explains how to add an item.
+
+## Guest mode
+
+A guest can choose a video for the car from their own phone, with no app and without joining the hotspot.
+
+1. Open **Setup > Phone link > Guest mode**, or the button on **Songs > Videos**, and start it. It can also be a shortcut on Home.
+2. The guest scans the code on the screen. A page opens in their browser, over their own mobile data.
+3. They paste a YouTube link. It shows up on the car's screen, and plays only after a tap on **Play** there. It opens in a YouTube app on the unit, such as SmartTube.
+
+The code is new each time and stops working when guest mode ends, by hand or after 30 minutes without use. The link travels through [ntfy](https://ntfy.sh), a public message service, locked with a key that is only in the code, so the service can't read it. A guest can only name a YouTube video. They can't see or change anything in the car.
+
+The page is `docs/g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /docs**. `test/guest-page.js` runs the page against the app.
 
 ## Updates, What's New and the log
 

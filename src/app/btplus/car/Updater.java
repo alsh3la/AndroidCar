@@ -134,6 +134,34 @@ final class Updater {
         if (to.length() == 0) throw new IOException("the download was empty");
     }
 
+    /** Blocking. Sends a short text. */
+    static void post(String url, byte[] text) throws IOException {
+        SSLSocketFactory newer = null;
+        for (int turn = 0; ; turn++) {
+            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+            try {
+                h.setConnectTimeout(CONNECT_MS);
+                h.setReadTimeout(10000);
+                if (h instanceof HttpsURLConnection && newer != null) {
+                    ((HttpsURLConnection) h).setSSLSocketFactory(newer);
+                    ((HttpsURLConnection) h).setHostnameVerifier(NAME);
+                }
+                h.setRequestMethod("POST");
+                h.setDoOutput(true);
+                h.setFixedLengthStreamingMode(text.length);
+                h.setRequestProperty("Content-Type", "text/plain");
+                h.getOutputStream().write(text);
+                if (h.getResponseCode() / 100 != 2) throw new Refused(h.getResponseCode());
+                return;
+            } catch (SSLException unknown) {
+                newer = Roots.factory();
+                if (turn > 0 || newer == null) throw unknown;
+            } finally {
+                h.disconnect();
+            }
+        }
+    }
+
     /** Blocking. Some bytes from the middle of a file. Fails when the server can only send all of it. */
     static byte[] part(String url, long from, int length) throws IOException {
         String at = direct(url), range = "bytes=" + from + "-" + (from + length - 1);

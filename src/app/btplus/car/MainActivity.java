@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9, NEWS = 10, PRESETS = 11;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9, NEWS = 10, PRESETS = 11, GUEST = 12;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -322,7 +322,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         bar.addView(pills, new LinearLayout.LayoutParams(WRAP, WRAP));
         int[] order = {HOME, MAP, MUSIC, SONGS, CALLS}, signs = {Signs.HOME, Signs.PIN, Signs.NOTE, Signs.SONGS, Signs.PHONE};
         String[] names = {"Home", "Map", "Music", "Songs", "Calls"};
-        tabs = new TextView[PRESETS + 1];
+        tabs = new TextView[GUEST + 1];
         for (int n = 0; n < order.length; n++) {
             final int target = order[n];
             TextView t = look.text(Words.of(names[n]), 22, Look.SOFT, true);
@@ -438,6 +438,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             open(VIDEOS);
         } else if (id.equals(Apps.DO + "store")) {
             openStore();
+        } else if (id.equals(Apps.DO + "guest")) {
+            openGuest();
         } else if (id.equals(Apps.DO + "wifi")) {
             startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
         } else {
@@ -470,6 +472,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == VIDEOS) go(pageBeforeVideos);
         else if (page == NEWS) go(pageBeforeNews);
         else if (page == PRESETS) leaveStore();
+        else if (page == GUEST) leaveGuest();
         else if (page == APPS) go(HOME);
         else if (page == PHONES) backToSetup();
         else if (!Apps.isHome(this)) super.onBackPressed();
@@ -531,14 +534,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         View chosen = null;
         for (int i = 0; i < tabs.length; i++) {
             if (tabs[i] == null) continue;
-            boolean on = i == page || i == HOME && page == APPS || i == SONGS && page == VIDEOS;
+            boolean on = i == page || i == HOME && page == APPS || i == SONGS && page == VIDEOS || i == guestTab() && page == GUEST;
             tabs[i].setTextColor(on ? Look.ON_ACCENT : Look.SOFT);
             look.sign(tabs[i], (Integer) tabs[i].getTag(), 25);
             if (on) chosen = tabs[i];
             tabs[i].setSelected(on);
         }
         pills.choose(chosen);
-        boolean inSetup = page == SETUP || page == PHONES || page == NEWS || page == PRESETS;
+        boolean inSetup = page == SETUP || page == PHONES || page == NEWS || page == PRESETS || page == GUEST && pageBeforeGuest == SETUP;
         setup.set(Signs.SLIDERS, Words.of("Setup"), inSetup ? look.accent : 0x24FFFFFF, inSetup ? Look.ON_ACCENT : Look.TEXT);
         setup.setSelected(inSetup);
         Theme.clear(root, page == HOME || page == DRIVE);
@@ -579,8 +582,33 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
                 : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view()
-                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : page == NEWS ? newsPage() : page == PRESETS ? presetsPage() : setupPage();
+                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : page == NEWS ? newsPage() : page == PRESETS ? presetsPage() : page == GUEST ? guestPage() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
+    }
+
+    private int pageBeforeGuest = HOME;
+
+    private void openGuest() {
+        if (page == GUEST) return;
+        pageBeforeGuest = page == SETUP || page == VIDEOS ? page : HOME;
+        go(GUEST);
+    }
+
+    private void leaveGuest() {
+        if (pageBeforeGuest == SETUP) backToSetup();
+        else go(pageBeforeGuest);
+    }
+
+    private int guestTab() { return pageBeforeGuest == VIDEOS ? SONGS : pageBeforeGuest; }
+
+    private View guestPage() {
+        return new GuestPage(look, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { leaveGuest(); }
+        }, new Runnable() {
+            @Override
+            public void run() { openStore(); }
+        }).view();
     }
 
     private int pageBeforeStore = SETUP;
@@ -630,6 +658,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         return new VideosPage(look, new View.OnClickListener() {
             @Override
             public void onClick(View v) { go(pageBeforeVideos); }
+        }, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openGuest(); }
         }, new VideosPage.Player() {
             @Override
             public void play(java.io.File f) { watch(f); }
@@ -1638,6 +1669,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Keep the link alive"), note("Experimental. Works behind other apps, and looks for your phone again by itself."), keep), look.wide(14));
+        page.addView(look.setting(Words.of("Guest mode"), note("A guest scans a code and sends a YouTube link. You decide what plays."), action(Words.of("Open"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openGuest(); }
+        })), look.wide(14));
         boolean locked = StickFiles.locked(this) != null;
         View allow = action(Words.of("Allow"), new View.OnClickListener() {
             @Override

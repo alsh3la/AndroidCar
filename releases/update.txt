@@ -1,4 +1,4 @@
-460
-0.46
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.46.apk
-Experimental: Grim-Store with clock styles, start sounds and full looks, and a Setup in eight clear parts.
+470
+0.47
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.47.apk
+Experimental: guest mode. A guest scans a code on the car's screen and sends a YouTube link from their own phone. It plays only after your tap.

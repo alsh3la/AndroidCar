@@ -12,10 +12,10 @@ import android.os.IBinder;
  * Android closes this app when it needs the memory, and the phone finds nobody.
  */
 public final class LinkService extends Service {
-    /** Starts or stops it, as Setup says. */
+    /** Starts or stops it, as Setup says. Guest mode needs it too, while a video app is in front. */
     static void follow(Context c) {
         Intent i = new Intent(c, LinkService.class);
-        if (CarServer.get(c).on() && CarServer.keeps(c)) c.startService(i);
+        if (CarServer.get(c).on() && CarServer.keeps(c) || Guest.on()) c.startService(i);
         else c.stopService(i);
     }
 
@@ -26,7 +26,7 @@ public final class LinkService extends Service {
         Words.load(this);
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT);
         startForeground(6, new Notification.Builder(this).setSmallIcon(R.drawable.icon)
-                .setContentTitle(Words.of("Your phone can control Bluetooth+"))
+                .setContentTitle(Words.of(CarServer.get(this).on() ? "Your phone can control Bluetooth+" : "Guest mode"))
                 .setPriority(Notification.PRIORITY_MIN).setContentIntent(open).build());
     }
 

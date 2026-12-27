@@ -30,7 +30,7 @@ final class VideosPage {
     private final Handler main = new Handler(Looper.getMainLooper());
     private List<File> videos = new ArrayList<File>();
 
-    VideosPage(Look look, View.OnClickListener back, Player player) {
+    VideosPage(Look look, View.OnClickListener back, View.OnClickListener guests, Player player) {
         this.look = look;
         this.player = player;
         root = look.column();
@@ -42,6 +42,9 @@ final class VideosPage {
         top.addView(title, look.at(Look.WRAP, Look.WRAP, 0, 0, 16));
         note = look.text(Words.of("Reading the stick…"), 20, Look.SOFT, false);
         top.addView(note, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        TextView guest = look.button(Words.of("Guest mode"), false);
+        guest.setOnClickListener(guests);
+        top.addView(guest, look.at(Look.WRAP, look.px(56), 0, 14, 0));
         TextView again = look.button(Words.of("Refresh"), false);
         again.setOnClickListener(new View.OnClickListener() {
             @Override

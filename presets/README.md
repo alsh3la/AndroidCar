@@ -35,7 +35,7 @@ Bluetooth+ shows what [presets.json](presets.json) lists under **Setup > Look > 
 - **`app`**: an APK, not a bundle such as XAPK or APKM. Android's installer asks once more. Up to 300 MB.
 - **`icons`**: up to 150 MB, one of these two:
   - The APK of an icon pack for Android launchers. It is only read, not installed. It must hold its icon list (`appfilter.xml`).
-  - A ZIP of pictures, each named after the app it is for, such as `com.waze.png`. The shortcuts of Bluetooth+ are `do-favorites`, `do-all`, `do-drive`, `do-map`, `do-home`, `do-work`, `do-keypad`, `do-night`, `do-video`, `do-watch` and `do-wifi`.
+  - A ZIP of pictures, each named after the app it is for, such as `com.waze.png`. The shortcuts of Bluetooth+ are `do-favorites`, `do-all`, `do-drive`, `do-map`, `do-home`, `do-work`, `do-keypad`, `do-night`, `do-video`, `do-watch`, `do-wifi`, `do-store` and `do-guest`.
 - **`sound`**: an MP3 or M4A for the start of the car, up to 20 MB. It ends after 15 seconds with a soft fade.
 - **`clock`**: a small JSON file, described below. Up to 32 KB.
 

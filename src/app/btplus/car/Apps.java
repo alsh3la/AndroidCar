@@ -27,7 +27,7 @@ final class Apps {
     static final int ON_HOME = 5;
     private static final int MOST_RECENT = 10;
     /** What an icon pack can have a picture for, besides the apps. */
-    static final String[] SHORTCUTS = {"favorites", "all", "drive", "map", "home", "work", "keypad", "night", "video", "watch", "wifi", "store"};
+    static final String[] SHORTCUTS = {"favorites", "all", "drive", "map", "home", "work", "keypad", "night", "video", "watch", "wifi", "store", "guest"};
     /** Shortcuts have an id that starts like this, and apps the name of their activity. */
     static final String DO = "do:", LIST = "do:list:";
     private static final String ALIAS = "app.btplus.car.HomeScreen";
@@ -116,6 +116,7 @@ final class Apps {
         l.add(new App(DO + "watch", Words.of("Videos"), new SignIcon(Signs.VIDEO, 0xFF7CC4FF)));
         l.add(new App(DO + "wifi", Words.of("Wi-Fi settings"), new SignIcon(Signs.WIFI, 0xFF3FE0D0)));
         l.add(new App(DO + "store", Words.of("Grim-Store"), new SignIcon(Signs.STORE, 0xFFFFBE55)));
+        l.add(new App(DO + "guest", Words.of("Guest mode"), new SignIcon(Signs.PERSON, 0xFFFF5FA8)));
         for (SongLibrary.Playlist p : SongLibrary.get(c).playlists()) {
             l.add(new App(LIST + p.name, p.name, new SignIcon(Signs.NOTE, 0xFFFF9F43)));
         }
