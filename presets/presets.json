@@ -55,6 +55,14 @@
       "about": "SmartTube \" YouTube Client\"",
       "preview": "https://smarttubeapp.github.io/images/screens/smartyoutubetv_screenshot_01.jpg",
       "url": "https://github.com/yuliskov/SmartTube/releases/download/33.05/SmartTube_beta_33.05_universal.apk"
+    },
+    {
+      "id": "organicmaps",
+      "type": "app",
+      "name": "organicmaps",
+      "about": "🍃 Organic Maps is a free Android & iOS offline maps app for more than 12M travelers, tourists, hikers, and cyclists. It uses crowd-sourced OpenStreetMap data and is developed with love by the community. No ads, no tracking, no data collection, no crapware.",
+      "preview": "https://repository-images.githubusercontent.com/324829379/b750e77a-4ef6-4382-8ccd-8d2d29cf8ac2",
+      "url": "https://github.com/organicmaps/organicmaps/releases/download/2026.12.26-2-android/OrganicMaps-26122602-web-release.apk"
     }
   ]
 }
