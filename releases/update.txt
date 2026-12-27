@@ -1,4 +1,4 @@
-450
-0.45
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.45.apk
-Fixed: preset wallpapers over 1 MB work now.
+460
+0.46
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.46.apk
+Experimental: Grim-Store with clock styles, start sounds and full looks, and a Setup in eight clear parts.

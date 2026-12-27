@@ -23,13 +23,16 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The presets with their pictures. A tap asks first, and only a yes downloads and changes something. */
+/** Grim-Store: the presets with their pictures. A tap asks first, and only a yes downloads and changes something. */
 final class PresetsPage implements Presets.Listener {
-    private static final String[] TYPES = {null, Presets.IDLE, Presets.WALLPAPER, Presets.ICONS, Presets.APP};
-    private static final String[] NAMES = {"All", "Idle videos", "Wallpapers", "Icons", "Apps"};
+    private static final String[] TYPES = {null, Presets.LOOK, Presets.CLOCK, Presets.WALLPAPER, Presets.ICONS, Presets.IDLE, Presets.SOUND, Presets.APP};
+    private static final String[] NAMES = {"All", "Looks", "Clocks", "Wallpapers", "Icons", "Idle videos", "Start sounds", "Apps"};
+    private static final int CLOCKS = 2;
     private static final int PREVIEW = 360;
     /** Kept while the page is built again, as after a new wallpaper. */
     private static int kind;
+    /** What came since the store was open the last time. Null until the list was read. */
+    private static Set<String> fresh;
     private static final Bitmap NONE = Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565);
     private static final LruCache<String, Bitmap> pictures = new LruCache<String, Bitmap>(12);
 
@@ -55,8 +58,16 @@ final class PresetsPage implements Presets.Listener {
         TextView leave = look.button(Words.of("Back"), false);
         leave.setOnClickListener(back);
         top.addView(leave, look.at(Look.WRAP, look.px(56), 0, 0, 18));
-        top.addView(look.text(Words.of("Presets"), 28, Look.TEXT, true), look.at(Look.WRAP, Look.WRAP, 0, 0, 10));
-        top.addView(new View(look.context), new LinearLayout.LayoutParams(0, 1, 1));
+        top.addView(look.text(Words.of("Grim-Store"), 28, Look.TEXT, true), look.at(Look.WRAP, Look.WRAP, 0, 0, 10));
+        note = look.text("", 19, Look.SOFT, false);
+        note.setMaxLines(2);
+        note.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, Look.WRAP, 1);
+        rest.setMarginStart(look.px(14));
+        top.addView(note, rest);
+        root.addView(top, look.wide(0));
+        LinearLayout kinds = look.row();
         for (int i = 0; i < TYPES.length; i++) {
             final int which = i;
             chips[i] = look.text(Words.of(NAMES[i]), 20, Look.SOFT, true);
@@ -69,12 +80,12 @@ final class PresetsPage implements Presets.Listener {
                     show();
                 }
             });
-            top.addView(chips[i], look.at(Look.WRAP, look.px(56), 0, 0, 0));
+            kinds.addView(chips[i], look.at(Look.WRAP, look.px(52), 0, 0, 2));
         }
-        root.addView(top, look.wide(0));
-        note = look.text("", 20, Look.SOFT, false);
-        note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(note, look.wide(8));
+        android.widget.HorizontalScrollView slide = new android.widget.HorizontalScrollView(look.context);
+        slide.setHorizontalScrollBarEnabled(false);
+        slide.addView(kinds);
+        root.addView(slide, look.wide(8));
         GridView grid = new GridView(look.context);
         grid.setNumColumns(3);
         grid.setHorizontalSpacing(look.px(14));
@@ -135,6 +146,7 @@ final class PresetsPage implements Presets.Listener {
             @Override
             public void run() {
                 all = items;
+                if (ready) mark(items);
                 here = used;
                 problem = wrong;
                 looked |= ready;
@@ -142,6 +154,21 @@ final class PresetsPage implements Presets.Listener {
             }
         });
     }
+
+    /** The first time, everything is known already. After that, only what wasn't there before is new. */
+    private void mark(List<Presets.Item> items) {
+        android.content.SharedPreferences p = look.context.getSharedPreferences("presets", android.content.Context.MODE_PRIVATE);
+        Set<String> seen = p.getStringSet("seen", null), now = new HashSet<String>();
+        if (fresh == null) fresh = new HashSet<String>();
+        for (Presets.Item i : items) {
+            now.add(i.id);
+            if (seen != null && !seen.contains(i.id)) fresh.add(i.id);
+        }
+        if (!now.isEmpty() && !now.equals(seen)) p.edit().putStringSet("seen", now).apply();
+    }
+
+    /** Opens the store with its clocks. */
+    static void showClocks() { kind = CLOCKS; }
 
     private void show() {
         shown = new ArrayList<Presets.Item>();
@@ -171,11 +198,11 @@ final class PresetsPage implements Presets.Listener {
     }
 
     private static String kindName(Presets.Item i) {
-        return Words.of(i.type.equals(Presets.IDLE) ? "Idle video" : i.type.equals(Presets.WALLPAPER) ? "Wallpaper" : i.type.equals(Presets.ICONS) ? "Icons" : "App");
+        return Words.of(i.type.equals(Presets.IDLE) ? "Idle video" : i.type.equals(Presets.LOOK) ? "Look" : i.type.equals(Presets.CLOCK) ? "Clock" : i.type.equals(Presets.SOUND) ? "Start sound" : i.type.equals(Presets.WALLPAPER) ? "Wallpaper" : i.type.equals(Presets.ICONS) ? "Icons" : "App");
     }
 
     private static int sign(Presets.Item i) {
-        return i.type.equals(Presets.IDLE) ? Signs.VIDEO : i.type.equals(Presets.WALLPAPER) ? Signs.COVER : i.type.equals(Presets.ICONS) ? Signs.STAR : Signs.GRID;
+        return i.type.equals(Presets.IDLE) ? Signs.VIDEO : i.type.equals(Presets.LOOK) ? Signs.STORE : i.type.equals(Presets.CLOCK) ? Signs.CLOCK : i.type.equals(Presets.SOUND) ? Signs.SOUND : i.type.equals(Presets.WALLPAPER) ? Signs.COVER : i.type.equals(Presets.ICONS) ? Signs.STAR : Signs.GRID;
     }
 
     private void picture(ImageView into, final Presets.Item i) {
@@ -212,6 +239,7 @@ final class PresetsPage implements Presets.Listener {
             }).setNegativeButton(Words.of("Go on"), null).show();
             return;
         }
+        if (fresh != null && fresh.remove(i.id)) adapter.notifyDataSetChanged();
         final boolean on = here.contains(i.id), app = i.type.equals(Presets.APP);
         LinearLayout body = look.column();
         body.setPadding(look.px(24), look.px(8), look.px(24), 0);
@@ -219,14 +247,19 @@ final class PresetsPage implements Presets.Listener {
         picture(big, i);
         body.addView(big, look.at(Look.FILL, look.px(200), 0, 0, 0));
         if (!i.about.isEmpty()) body.addView(look.text(i.about, 20, Look.TEXT, false), look.wide(12));
-        final String change = Words.of(i.type.equals(Presets.IDLE) ? "It is added to your idle videos. If idle video is off, it is turned on."
+        final String change = i.type.equals(Presets.LOOK) ? Words.of("Changes these together: ") + holds(i) + ". " + Words.of("Remove brings your own colors back.") : Words.of(i.type.equals(Presets.IDLE) ? "It is added to your idle videos. If idle video is off, it is turned on."
+                : i.type.equals(Presets.CLOCK) ? "It becomes the clock of the Home page. Your other clocks stay in Clock style."
+                : i.type.equals(Presets.SOUND) ? "It plays instead of the spoken welcome, for up to 15 seconds."
                 : i.type.equals(Presets.WALLPAPER) ? "It replaces the wallpaper that is on now."
                 : i.type.equals(Presets.ICONS) ? "It changes the icons on the Home page and in All apps."
                 : "Android's installer opens after the download and asks you once more. Only install apps that you know.");
-        final String from = Words.of("From: ") + "\u2068" + i.host() + "\u2069";
+        final String from = i.type.equals(Presets.LOOK) ? "" : Words.of("From: ") + "\u2068" + i.host() + "\u2069";
         final TextView facts = look.text(on && !app ? Words.of("It is on this unit now.") : change + "\n" + from, 18, Look.SOFT, false);
         body.addView(facts, look.wide(10));
         AlertDialog.Builder b = new AlertDialog.Builder(look.context).setTitle(i.name).setView(look.scroll(body)).setNegativeButton(Words.of("Cancel"), null);
+        if (i.type.equals(Presets.SOUND)) {
+            b.setNeutralButton(Words.of("Listen"), null);
+        }
         if (on && !app) {
             b.setPositiveButton(Words.of("Remove"), new DialogInterface.OnClickListener() {
                 @Override
@@ -240,21 +273,48 @@ final class PresetsPage implements Presets.Listener {
                 @Override
                 public void onClick(DialogInterface d, int which) { Presets.start(look.context, i); }
             });
+        }
+        final AlertDialog d = b.create();
+        if (!on || app) {
             new Thread("preset-size") {
                 @Override
                 public void run() {
+                    if (i.type.equals(Presets.LOOK)) return;
                     final long size = Presets.size(i);
                     if (size <= 0) return;
+                    final String misfit = Presets.misfit(i, size);
                     main.post(new Runnable() {
                         @Override
                         public void run() {
                             facts.setText(change + "\n" + from + ", " + (size < 1 << 20 ? Math.max(1, size >> 10) + " KB" : (size >> 20) + " MB"));
+                            if (misfit == null) return;
+                            facts.setText(misfit);
+                            facts.setTextColor(look.accent);
+                            if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null) d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
                         }
                     });
                 }
             }.start();
         }
-        b.show();
+        d.show();
+        // This button leaves the question open, so the sound can be heard before the answer.
+        if (i.type.equals(Presets.SOUND)) {
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) { Presets.listen(look.context, i); }
+            });
+            d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override
+                public void onDismiss(DialogInterface gone) { Voice.hush(); }
+            });
+        }
+    }
+
+    /** The kinds of things that a look changes. */
+    private String holds(Presets.Item look) {
+        StringBuilder s = new StringBuilder(look.colors.isEmpty() ? "" : Words.of("Colors"));
+        for (Presets.Item i : Presets.parts(look, all)) s.append(s.length() == 0 ? "" : ", ").append(kindName(i));
+        return s.toString();
     }
 
     private final class Cards extends BaseAdapter {
@@ -284,6 +344,13 @@ final class PresetsPage implements Presets.Listener {
                 corner.topMargin = look.px(8);
                 corner.setMarginEnd(look.px(8));
                 frame.addView(used, corner);
+                TextView made = look.text(Words.of("New"), 16, 0xFF1B1300, true);
+                made.setPadding(look.px(10), look.px(3), look.px(10), look.px(3));
+                made.setBackground(look.round(0xFFFFBE55, 12));
+                FrameLayout.LayoutParams start = new FrameLayout.LayoutParams(Look.WRAP, Look.WRAP, Gravity.TOP | Gravity.START);
+                start.topMargin = look.px(8);
+                start.setMarginStart(look.px(8));
+                frame.addView(made, start);
                 card.addView(frame, look.at(Look.FILL, look.px(150), 0, 0, 0));
                 TextView name = look.text("", 20, Look.TEXT, true);
                 Look.oneLine(name);
@@ -298,6 +365,7 @@ final class PresetsPage implements Presets.Listener {
             FrameLayout frame = (FrameLayout) card.getChildAt(0);
             picture((ImageView) frame.getChildAt(0), i);
             frame.getChildAt(1).setVisibility(here.contains(i.id) ? View.VISIBLE : View.GONE);
+            frame.getChildAt(2).setVisibility(fresh != null && fresh.contains(i.id) ? View.VISIBLE : View.GONE);
             ((TextView) card.getChildAt(1)).setText(i.name);
             ((TextView) card.getChildAt(2)).setText(kindName(i));
             card.setContentDescription(i.name + ", " + kindName(i));

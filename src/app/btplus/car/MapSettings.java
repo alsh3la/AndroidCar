@@ -27,7 +27,7 @@ final class MapSettings {
             @Override
             public void onClick(View v) { choose(); }
         });
-        page.addView(look.setting(Words.of("Map app"), app, change), look.wide(0));
+        page.addView(look.setting(Words.of("Map app"), app, change), look.wide(14));
         turns = note();
         readTurns = button("Allow reading the turns", new View.OnClickListener() {
             @Override

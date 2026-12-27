@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.45, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.46, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.45.apk](releases/bluetooth-plus-0.45.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.46.apk](releases/bluetooth-plus-0.46.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -24,7 +24,7 @@ The unit's Bluetooth sends no pictures. **Songs > Choose a folder** picks a fold
 and covers come from inside those files or from a `cover.jpg` or `folder.jpg` beside them. A song
 that plays over Bluetooth gets the cover of the file with the same title and artist.
 
-**Setup > Online covers** is off at first. When it is on and the files have no cover, song and
+**Setup > Music > Online covers** is off at first. When it is on and the files have no cover, song and
 artist names go to Apple's music search.
 
 The names and covers of songs are saved the first time, on the drive that holds the songs (`Android/data/app.btplus.car/files/saved`), so a start doesn't open every song again. A song that changed is read again by itself. Deleting that folder is safe.
@@ -56,9 +56,9 @@ It is off by default, and only phones that entered the code can send anything. R
 
 It is built with `remote/build.sh` and tested against the car app with `remote/test/test.sh`.
 
-## Presets
+## Grim-Store
 
-**Setup > Look > Presets** shows idle videos, wallpapers, icon packs and apps from one list in this repository, with pictures. Nothing is downloaded or changed before a yes on the unit. [presets/README.md](presets/README.md) explains how to add an item.
+**Setup > Look > Grim-Store** shows looks, clocks, wallpapers, icon packs, idle videos, start sounds and apps from one list in this repository, with pictures. Nothing is downloaded or changed before a yes on the unit. [presets/README.md](presets/README.md) explains how to add an item.
 
 ## Updates, What's New and the log
 
@@ -70,7 +70,7 @@ A phone that entered the code can get the log: **Car > Send the Car's Log** in G
 
 ## Trips and the A/C test
 
-The welcome screen shows the distance, driving time, average and top speed of the last trip, and the driving screen those of the current one. They come from GPS. Only the sums are kept. **Setup > Driving > A/C test** tells whether a Topway unit hears the car's air conditioning. It only listens.
+The welcome screen shows the distance, driving time, average and top speed of the last trip, and the driving screen those of the current one. They come from GPS. Only the sums are kept. **Setup > Help > A/C test** tells whether a Topway unit hears the car's air conditioning. It only listens.
 
 ## A stick that is ready to play
 
@@ -118,7 +118,7 @@ When the car starts, a **welcome screen** shows the time and the last music for 
 appointment if Grim sent them. **Setup > Driving** has its switch, your name and a try-out. Appointments stay in the app's own storage until Grim
 stops sharing them or the phone is forgotten.
 
-**Setup > Driving > Start sound** plays your own sound when the car starts, in place of the spoken welcome. It ends after 15 seconds with a soft fade.
+**Setup > Start > Start sound** plays your own sound when the car starts, in place of the spoken welcome. It ends after 15 seconds with a soft fade.
 Send one from Grim, or choose a song or a file from `Bluetooth+/Start sounds` on the stick. The app keeps its own copy, so it doesn't wait for the stick or the phone.
 
 A Google Maps link sent from Grim is turned into its place first, so it also works in map apps such as Organic Maps. That needs internet.

@@ -29,10 +29,11 @@ import java.util.Set;
  * before the person says yes to it. The file presets/README.md in the repository describes the list.
  */
 final class Presets {
-    static final String IDLE = "idle", WALLPAPER = "wallpaper", ICONS = "icons", APP = "app";
+    static final String IDLE = "idle", WALLPAPER = "wallpaper", ICONS = "icons", APP = "app", CLOCK = "clock", SOUND = "sound", LOOK = "look";
+    private static final List<String> TYPES = java.util.Arrays.asList(IDLE, WALLPAPER, ICONS, APP, CLOCK, SOUND, LOOK);
     static final String APK = "preset.apk";
     private static final String FILE = "presets.json";
-    private static final long LARGEST_VIDEO = 600L << 20, LARGEST_APP = 300L << 20, LARGEST_PICTURE = 15L << 20, KEEP_FREE = 50L << 20;
+    private static final long LARGEST_VIDEO = 600L << 20, LARGEST_APP = 300L << 20, LARGEST_PICTURE = 15L << 20, LARGEST_SOUND = 20L << 20, KEEP_FREE = 50L << 20;
     private static String address = "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/" + FILE;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -46,8 +47,11 @@ final class Presets {
 
     static final class Item {
         final String id, type, name, about, preview, url, sha256;
+        /** Only for a look: the items that belong to it, and its colors as the text of a theme. */
+        final List<String> parts;
+        final String colors;
 
-        private Item(String id, String type, String name, String about, String preview, String url, String sha256) {
+        private Item(String id, String type, String name, String about, String preview, String url, String sha256, List<String> parts, String colors) {
             this.id = id;
             this.type = type;
             this.name = name;
@@ -55,6 +59,8 @@ final class Presets {
             this.preview = preview;
             this.url = url;
             this.sha256 = sha256;
+            this.parts = parts;
+            this.colors = colors;
         }
 
         String host() {
@@ -106,14 +112,41 @@ final class Presets {
             JSONObject o = items.optJSONObject(i);
             if (o == null) continue;
             String id = o.optString("id"), type = o.optString("type"), url = o.optString("url").trim(), preview = o.optString("preview").trim();
-            if (!id.matches("[A-Za-z0-9_-]{1,40}") || !safe(url) || ids.contains(id)) continue;
-            if (!type.equals(IDLE) && !type.equals(WALLPAPER) && !type.equals(ICONS) && !type.equals(APP)) continue;
+            if (!id.matches("[A-Za-z0-9_-]{1,40}") || ids.contains(id) || !TYPES.contains(type)) continue;
+            List<String> parts = type.equals(LOOK) ? parts(o) : new ArrayList<String>();
+            String colors = type.equals(LOOK) ? colors(o.optJSONObject("colors")) : "";
+            if (type.equals(LOOK) ? parts.isEmpty() && colors.isEmpty() : !safe(url)) continue;
             ids.add(id);
             // A wallpaper is its own preview when the list has none.
             if (!safe(preview)) preview = type.equals(WALLPAPER) ? url : "";
-            all.add(new Item(id, type, o.optString("name", id), o.optString("about"), preview, url, o.optString("sha256").toLowerCase(Locale.US)));
+            all.add(new Item(id, type, o.optString("name", id), o.optString("about"), preview, url, o.optString("sha256").toLowerCase(Locale.US), parts, colors));
         }
         return all;
+    }
+
+    private static List<String> parts(JSONObject o) {
+        List<String> ids = new ArrayList<String>();
+        JSONArray a = o.optJSONArray("parts");
+        for (int i = 0; a != null && i < a.length() && i < 8; i++) ids.add(a.optString(i));
+        return ids;
+    }
+
+    private static String colors(JSONObject o) {
+        StringBuilder s = new StringBuilder();
+        if (o != null) {
+            for (String key : new String[]{"accent", "background", "panel", "raised", "text", "soft"}) {
+                String color = o.optString(key);
+                if (color.matches("#[0-9A-Fa-f]{6}")) s.append(key).append('=').append(color).append('\n');
+            }
+        }
+        return s.toString();
+    }
+
+    /** The items of a look that are in the list. A look can't hold another look or an app. */
+    static List<Item> parts(Item look, List<Item> all) {
+        List<Item> l = new ArrayList<Item>();
+        for (String id : look.parts) for (Item i : all) if (i.id.equals(id) && !i.type.equals(LOOK) && !i.type.equals(APP)) l.add(i);
+        return l;
     }
 
     /** Nobody on the way can change what comes over https. Tests use a server on this device. */
@@ -128,25 +161,39 @@ final class Presets {
     /** Blocking. The items that are in use here. */
     static Set<String> here(Context c, List<Item> all) {
         Set<String> here = new HashSet<String>();
+        for (Item i : all) if (!i.type.equals(LOOK) && isHere(c, i)) here.add(i.id);
         for (Item i : all) {
-            boolean on = false;
-            if (i.type.equals(IDLE)) {
-                for (File dir : CarServer.videoFolders(c)) on |= new File(dir, videoName(i)).isFile();
-            } else if (i.type.equals(WALLPAPER)) {
-                on = Theme.hasWallpaper(c) && Theme.wallpaperFile(c).lastModified() == prefs(c).getLong("wallpaperAt", -1) && i.id.equals(prefs(c).getString("wallpaper", ""));
-            } else if (i.type.equals(ICONS)) {
-                on = IconPack.on(c) && i.id.equals(prefs(c).getString("icons", ""));
-            } else {
-                String app = prefs(c).getString("app " + i.id, "");
-                try {
-                    on = !app.isEmpty() && c.getPackageManager().getPackageInfo(app, 0) != null;
-                } catch (android.content.pm.PackageManager.NameNotFoundException notInstalled) {
-                    // Then it can be installed.
-                }
-            }
+            if (!i.type.equals(LOOK) || !i.id.equals(prefs(c).getString("look", ""))) continue;
+            boolean on = i.colors.isEmpty() || i.colors.equals(look(c).getString("themeText", null));
+            for (Item p : parts(i, all)) on &= here.contains(p.id) && (!p.type.equals(CLOCK) || p.id.equals(look(c).getString("clockId", null)));
             if (on) here.add(i.id);
         }
         return here;
+    }
+
+    private static SharedPreferences look(Context c) { return c.getSharedPreferences("look", Context.MODE_PRIVATE); }
+
+    private static boolean isHere(Context c, Item i) {
+        boolean on = false;
+        if (i.type.equals(IDLE)) {
+            for (File dir : CarServer.videoFolders(c)) on |= new File(dir, videoName(i)).isFile();
+        } else if (i.type.equals(WALLPAPER)) {
+            on = Theme.hasWallpaper(c) && Theme.wallpaperFile(c).lastModified() == prefs(c).getLong("wallpaperAt", -1) && i.id.equals(prefs(c).getString("wallpaper", ""));
+        } else if (i.type.equals(CLOCK)) {
+            on = ClockDesign.has(c, i.id);
+        } else if (i.type.equals(SOUND)) {
+            on = StartSound.chosen(c) && StartSound.file(c).lastModified() == prefs(c).getLong("soundAt", -1) && i.id.equals(prefs(c).getString("sound", ""));
+        } else if (i.type.equals(ICONS)) {
+            on = IconPack.on(c) && i.id.equals(prefs(c).getString("icons", ""));
+        } else {
+            String app = prefs(c).getString("app " + i.id, "");
+            try {
+                on = !app.isEmpty() && c.getPackageManager().getPackageInfo(app, 0) != null;
+            } catch (android.content.pm.PackageManager.NameNotFoundException notInstalled) {
+                // Then it can be installed.
+            }
+        }
+        return on;
     }
 
     /** Blocking. Bytes, or -1 when the server doesn't say. */
@@ -177,13 +224,22 @@ final class Presets {
     static int percent;
     static String said = "";
     private static volatile boolean stop;
+    private static boolean hearing;
+    private static Runnable afterHearing;
 
     static void cancel() { stop = true; }
 
     /** Only after the person confirmed it. On the main thread. */
     static void start(Context context, final Item i) {
-        if (working != null) return;
         final Context c = context.getApplicationContext();
+        if (working != null) {
+            // A yes while the sound to listen to still comes waits for it.
+            if (hearing && working == i) afterHearing = new Runnable() {
+                @Override
+                public void run() { start(c, i); }
+            };
+            return;
+        }
         working = i;
         percent = -1;
         said = "";
@@ -229,15 +285,185 @@ final class Presets {
         new Thread("preset") {
             @Override
             public void run() {
-                if (i.type.equals(IDLE)) {
-                    for (File dir : CarServer.videoFolders(c)) new File(dir, videoName(i)).delete();
-                } else if (i.type.equals(WALLPAPER)) {
-                    Theme.wallpaperFile(c).delete();
-                    wallpaperChanged(c);
-                } else if (i.type.equals(ICONS)) {
-                    IconPack.remove(c);
-                }
+                if (i.type.equals(LOOK)) removeLook(c, i);
+                else take(c, i);
                 end(Words.of("Removed."));
+            }
+        }.start();
+    }
+
+    private static void take(Context c, Item i) {
+        if (i.type.equals(IDLE)) {
+            for (File dir : CarServer.videoFolders(c)) new File(dir, videoName(i)).delete();
+        } else if (i.type.equals(WALLPAPER)) {
+            Theme.wallpaperFile(c).delete();
+            wallpaperChanged(c);
+        } else if (i.type.equals(ICONS)) {
+            IconPack.remove(c);
+        } else if (i.type.equals(CLOCK)) {
+            ClockDesign.remove(c, i.id);
+        } else if (i.type.equals(SOUND)) {
+            StartSound.remove(c);
+        }
+    }
+
+    // ---- Looks -----------------------------------------------------------------------------------
+
+    /** What the look itself brought goes, and the colors from before come back. */
+    private static void removeLook(Context c, Item look) {
+        Set<String> brought = prefs(c).getStringSet("lookParts", new HashSet<String>());
+        for (Item i : parts(look, saved(c))) if (brought.contains(i.id) && isHere(c, i)) take(c, i);
+        SharedPreferences p = prefs(c);
+        if (!look.colors.isEmpty() && look.colors.equals(look(c).getString("themeText", null))) {
+            look(c).edit().putString("theme", p.getString("themeBefore", "Midnight")).putString("themeText", p.getString("themeTextBefore", null))
+                    .putInt("accent", p.getInt("accentBefore", Look.THEME_ACCENT)).apply();
+        }
+        p.edit().remove("look").remove("lookParts").apply();
+        wallpaperChanged(c);
+    }
+
+    /** Every part that can be had is used. What is missing is told at the end. */
+    private static String useLook(final Context c, final Item look) throws Exception {
+        List<Item> parts = parts(look, saved(c));
+        Set<String> brought = new HashSet<String>();
+        String missing = "";
+        Exception first = null;
+        for (Item i : parts) {
+            if (isHere(c, i)) {
+                if (i.type.equals(CLOCK)) ClockDesign.choose(c, i.id);
+                continue;
+            }
+            try {
+                use(c, i);
+                brought.add(i.id);
+            } catch (Exception e) {
+                if (stop) {
+                    for (Item done : parts) if (brought.contains(done.id)) take(c, done);
+                    throw e;
+                }
+                if (first == null) first = e;
+                missing += (missing.isEmpty() ? "" : ", ") + i.name;
+                UsbLog.add("preset look: no " + i.type + ", " + e.getClass().getSimpleName());
+            }
+        }
+        if (first != null && brought.isEmpty()) throw first;
+        SharedPreferences.Editor e = prefs(c).edit().putString("look", look.id).putStringSet("lookParts", brought);
+        if (!look.colors.isEmpty()) {
+            String now = look(c).getString("themeText", null);
+            if (!look.colors.equals(now)) {
+                e.putString("themeBefore", look(c).getString("theme", "Midnight")).putString("themeTextBefore", now)
+                        .putInt("accentBefore", Look.accentChoice(c));
+            }
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    Theme t = Theme.read(look.colors, look.name, c.getFilesDir());
+                    if (t != null) t.choose(c);
+                    Theme.wallpaperChanged(c);
+                }
+            });
+        }
+        e.apply();
+        return missing.isEmpty() ? Words.of("The new look is on.") : Words.of("The new look is on, but this part didn't come: ") + missing;
+    }
+
+    // ---- Does an app fit? ------------------------------------------------------------------------
+
+    /** Blocking. Looks only at the end of the file, where an app lists what it holds. Null when it fits or nobody knows. */
+    static String misfit(Item i, long size) {
+        if (!i.type.equals(APP) || size < 22) return null;
+        try {
+            int n = (int) Math.min(size, 65557);
+            byte[] end = Updater.part(i.url, size - n, n);
+            int at = n - 22;
+            while (at >= 0 && int4(end, at) != 0x06054b50) at--;
+            if (at < 0) return null;
+            long length = int4(end, at + 12) & 0xFFFFFFFFL, from = int4(end, at + 16) & 0xFFFFFFFFL;
+            if (length > 8 << 20 || from + length > size) return null;
+            byte[] list = from >= size - n ? java.util.Arrays.copyOfRange(end, (int) (from - size + n), (int) (from - size + n + length)) : Updater.part(i.url, from, (int) length);
+            List<String> names = new ArrayList<String>();
+            for (int p = 0; p + 46 <= list.length && int4(list, p) == 0x02014b50; ) {
+                int name = int2(list, p + 28);
+                if (p + 46 + name > list.length) break;
+                names.add(new String(list, p + 46, name, "UTF-8"));
+                p += 46 + name + int2(list, p + 30) + int2(list, p + 32);
+            }
+            return misfit(names);
+        } catch (Exception unknown) {
+            return null;
+        }
+    }
+
+    private static int int2(byte[] b, int at) { return b[at] & 255 | (b[at + 1] & 255) << 8; }
+
+    private static int int4(byte[] b, int at) { return int2(b, at) | int2(b, at + 2) << 16; }
+
+    /** An app with parts for certain processors needs one of them to be this unit's. */
+    private static String misfit(List<String> names) {
+        Set<String> made = new java.util.TreeSet<String>();
+        for (String n : names) if (n.matches("lib/[^/]+/.+\\.so")) made.add(n.substring(4, n.indexOf('/', 4)));
+        if (made.isEmpty()) return null;
+        for (String mine : android.os.Build.SUPPORTED_ABIS) if (made.contains(mine)) return null;
+        return Words.of("This app is made for another processor, so it can't be installed. This unit needs: ") + "\u2068" + android.os.Build.SUPPORTED_ABIS[0] + "\u2069";
+    }
+
+    private static List<String> names(File apk) {
+        List<String> names = new ArrayList<String>();
+        try {
+            java.util.zip.ZipFile z = new java.util.zip.ZipFile(apk);
+            try {
+                for (java.util.Enumeration<? extends java.util.zip.ZipEntry> e = z.entries(); e.hasMoreElements(); ) names.add(e.nextElement().getName());
+            } finally {
+                z.close();
+            }
+        } catch (IOException notAZip) {
+            // Then it holds nothing.
+        }
+        return names;
+    }
+
+    // ---- Listening before choosing -----------------------------------------------------------------
+
+    /** Blocking. The sound of an item, kept until the unit needs the room. */
+    private static File sound(Context c, Item i) throws IOException {
+        File f = new File(new File(c.getCacheDir(), "previews"), "sound-" + Integer.toHexString(i.url.hashCode()));
+        if (f.isFile()) return f;
+        f.getParentFile().mkdirs();
+        download(i, f, LARGEST_SOUND, null, 0);
+        return f;
+    }
+
+    /** On the main thread. The second tap ends it. */
+    static void listen(Context context, final Item i) {
+        if (Voice.ownPlaying()) {
+            Voice.stop();
+            return;
+        }
+        if (working != null || BtLink.get().inCall()) return;
+        final Context c = context.getApplicationContext();
+        working = i;
+        hearing = true;
+        afterHearing = null;
+        percent = -1;
+        said = "";
+        stop = false;
+        tell(false);
+        new Thread("preset-sound") {
+            @Override
+            public void run() {
+                String words = "";
+                try {
+                    final File f = sound(c, i);
+                    MAIN.post(new Runnable() {
+                        @Override
+                        public void run() { if (afterHearing == null && !BtLink.get().inCall()) Voice.playOwn(c, f); }
+                    });
+                } catch (Problem p) {
+                    words = Words.of(p.getMessage());
+                } catch (Exception e) {
+                    words = stop ? Words.of("Stopped. Nothing changed.") : why(e, i);
+                }
+                end(words);
             }
         }.start();
     }
@@ -248,7 +474,11 @@ final class Presets {
             public void run() {
                 working = null;
                 said = words;
-                tell(true);
+                hearing = false;
+                Runnable next = afterHearing;
+                afterHearing = null;
+                if (next != null && !stop) next.run();
+                else tell(true);
             }
         });
     }
@@ -262,7 +492,7 @@ final class Presets {
         });
     }
 
-    private static String use(Context c, Item i) throws Exception {
+    private static String use(final Context c, Item i) throws Exception {
         if (i.type.equals(IDLE)) {
             File f = new File(room(c, Math.max(0, size(i))), videoName(i));
             download(i, f, LARGEST_VIDEO, "ftyp", 4);
@@ -270,6 +500,25 @@ final class Presets {
             if (out.remove(f.getName())) IdleScreen.leaveOut(c, out);
             if (IdleScreen.setting(c, IdleScreen.WAIT) == 0) IdleScreen.change(c, IdleScreen.WAIT, IdleScreen.MINUTES);
             return Words.of("Added to the idle videos.");
+        }
+        if (i.type.equals(LOOK)) return useLook(c, i);
+        if (i.type.equals(SOUND)) {
+            File f = sound(c, i);
+            FileInputStream in = new FileInputStream(f);
+            try {
+                StartSound.keep(c, in, f.length(), i.name);
+            } catch (StartSound.Unplayable broken) {
+                throw new Problem("The link doesn't lead to a sound that this unit can play.");
+            } finally {
+                in.close();
+                f.delete();
+            }
+            prefs(c).edit().putString("sound", i.id).putLong("soundAt", StartSound.file(c).lastModified()).apply();
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() { AutoStart.watch(c); }
+            });
+            return Words.of("It plays when the car starts, if Bluetooth+ opens with it.");
         }
         File f = new File(c.getFilesDir(), i.type.equals(APP) ? APK : "preset.file");
         try {
@@ -279,6 +528,11 @@ final class Presets {
                 prefs(c).edit().putString("wallpaper", i.id).putLong("wallpaperAt", Theme.wallpaperFile(c).lastModified()).apply();
                 wallpaperChanged(c);
                 return Words.of("The new wallpaper is on.");
+            }
+            if (i.type.equals(CLOCK)) {
+                download(i, f, ClockDesign.LARGEST, null, 0);
+                ClockDesign.keep(c, i.id, new String(Lyrics.readAll(f), "UTF-8"));
+                return Words.of("The new clock is on the Home page.");
             }
             download(i, f, i.type.equals(APP) ? LARGEST_APP : IconPack.LARGEST, "PK", 0);
             if (i.type.equals(ICONS)) {
@@ -290,9 +544,15 @@ final class Presets {
             if (!i.type.equals(APP)) f.delete();
         }
         PackageInfo p = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+        List<String> names = names(f);
+        String misfit = misfit(names);
+        if (misfit != null) {
+            f.delete();
+            throw new Problem(misfit);
+        }
         if (p == null || c.getPackageName().equals(p.packageName)) {
             f.delete();
-            throw new Problem(p == null ? "The link doesn't lead to an app." : "Bluetooth+ is updated in Setup > App.");
+            throw new Problem(p == null ? names.contains("AndroidManifest.xml") ? "Android can't open this app here. It may need a newer Android than this unit has." : "The link doesn't lead to an app." : "Bluetooth+ is updated in Setup > App.");
         }
         prefs(c).edit().putString("app " + i.id, p.packageName).apply();
         Updater.install(c, f);
@@ -320,7 +580,7 @@ final class Presets {
                     MAIN.post(new Runnable() {
                         @Override
                         public void run() {
-                            if (working != i || percent == now) return;
+                            if (working == null || percent == now) return;
                             percent = now;
                             tell(false);
                         }

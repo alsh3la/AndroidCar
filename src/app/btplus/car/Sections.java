@@ -30,7 +30,11 @@ final class Sections {
         if (!keep) keptAt = 0;
         root = look.row();
         names = new TabRail();
-        root.addView(names.view, look.at(look.px(NAMES), Look.FILL, 0, 0, 24));
+        // On a low screen the names can be moved too.
+        ScrollView all = new ScrollView(look.context);
+        all.setVerticalScrollBarEnabled(false);
+        all.addView(names.view);
+        root.addView(all, look.at(look.px(NAMES), Look.FILL, 0, 0, 24));
         page = look.column();
         scroll = new ScrollView(look.context) {
             @Override
@@ -113,7 +117,7 @@ final class Sections {
             look.sign(t, sign, 26);
             t.setOnClickListener(l);
             t.setBackground(look.round(0, 16));
-            view.addView(t, look.at(Look.FILL, look.px(60), view.getChildCount() == 0 ? 0 : 4, 0, 0));
+            view.addView(t, look.at(Look.FILL, look.px(54), view.getChildCount() == 0 ? 0 : 2, 0, 0));
         }
 
         void mark(int at) {

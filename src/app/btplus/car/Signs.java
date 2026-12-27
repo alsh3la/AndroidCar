@@ -11,7 +11,7 @@ final class Signs {
             PHONE = 8, HANG_UP = 9, CLOSE = 10, STAR = 11, STAR_EMPTY = 12, DELETE = 13, MUTE = 14, SOUND = 15,
             SEARCH = 16, PIN = 17, WORK = 18, GRID = 19, BACK = 20, VIDEO = 21, MOON = 22, WIFI = 23, KEYPAD = 24,
             WHEEL = 25, NOTE = 26, LYRICS = 27, PERSON = 28, DEVICE = 29, SMALLER = 30, COVER = 31, GO = 32,
-            MISSED = 33, RECEIVED = 34, OUTGOING = 35, SONGS = 36, SLIDERS = 37, FOLDER = 38;
+            MISSED = 33, RECEIVED = 34, OUTGOING = 35, SONGS = 36, SLIDERS = 37, FOLDER = 38, CLOCK = 39, STORE = 40, START = 41, HELP = 42;
 
     private static final Path path = new Path();
     private static final RectF box = new RectF();
@@ -330,6 +330,41 @@ final class Signs {
                 path.moveTo(11.5f, 16);
                 path.lineTo(20.5f, 16);
                 path.addCircle(8.8f, 16, 2.6f, Path.Direction.CW);
+                line(c, p, 2);
+                break;
+            case CLOCK:
+                path.addCircle(12, 12, 8.5f, Path.Direction.CW);
+                path.moveTo(12, 7.3f);
+                path.lineTo(12, 12);
+                path.lineTo(15.2f, 14);
+                line(c, p, 2);
+                break;
+            case STORE:
+                path.moveTo(5, 8.5f);
+                path.lineTo(19, 8.5f);
+                path.lineTo(20, 20);
+                path.lineTo(4, 20);
+                path.close();
+                path.moveTo(8.5f, 11.5f);
+                path.lineTo(8.5f, 7);
+                path.cubicTo(8.5f, 2.6f, 15.5f, 2.6f, 15.5f, 7);
+                path.lineTo(15.5f, 11.5f);
+                line(c, p, 2);
+                break;
+            case START:
+                box.set(4, 4.5f, 20, 20.5f);
+                path.arcTo(box, -55, 290);
+                path.moveTo(12, 3);
+                path.lineTo(12, 11);
+                line(c, p, 2);
+                break;
+            case HELP:
+                path.addCircle(12, 12, 8.7f, Path.Direction.CW);
+                path.moveTo(9.6f, 9.7f);
+                path.cubicTo(9.8f, 6.4f, 14.6f, 6.6f, 14.5f, 9.8f);
+                path.cubicTo(14.4f, 11.6f, 12, 11.6f, 12, 13.6f);
+                path.moveTo(12, 16.7f);
+                path.lineTo(12, 16.8f);
                 line(c, p, 2);
                 break;
             case FOLDER:

@@ -1,0 +1,8 @@
+{
+  "name": "Stacked",
+  "size": [200, 200],
+  "layers": [
+    {"draw": "text", "show": "hour", "y": -46, "size": 118, "font": "black", "color": "text", "most": 190},
+    {"draw": "text", "show": "minute", "y": 48, "size": 118, "font": "black", "color": "accent", "most": 190}
+  ]
+}

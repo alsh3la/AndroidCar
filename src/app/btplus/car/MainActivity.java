@@ -436,6 +436,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             });
         } else if (id.equals(Apps.DO + "watch")) {
             open(VIDEOS);
+        } else if (id.equals(Apps.DO + "store")) {
+            openStore();
         } else if (id.equals(Apps.DO + "wifi")) {
             startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS));
         } else {
@@ -467,7 +469,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         else if (page == DRIVE) go(pageBeforeDrive);
         else if (page == VIDEOS) go(pageBeforeVideos);
         else if (page == NEWS) go(pageBeforeNews);
-        else if (page == PRESETS) go(SETUP);
+        else if (page == PRESETS) leaveStore();
         else if (page == APPS) go(HOME);
         else if (page == PHONES) backToSetup();
         else if (!Apps.isHome(this)) super.onBackPressed();
@@ -561,7 +563,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) { MainActivity.this.open(CALLS); }
-            });
+            }, moreClocks);
         }
         if (page == APPS) {
             apps = new AppsPage(look, new View.OnClickListener() {
@@ -581,6 +583,28 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
+    private int pageBeforeStore = SETUP;
+
+    private void openStore() {
+        if (page == PRESETS) return;
+        if (Presets.working == null) Presets.said = "";
+        pageBeforeStore = page == SETUP ? SETUP : HOME;
+        go(PRESETS);
+    }
+
+    private void leaveStore() {
+        if (pageBeforeStore == SETUP) backToSetup();
+        else go(pageBeforeStore);
+    }
+
+    private final Runnable moreClocks = new Runnable() {
+        @Override
+        public void run() {
+            PresetsPage.showClocks();
+            openStore();
+        }
+    };
+
     private void backToSetup() {
         setupAgain = true;
         go(SETUP);
@@ -591,7 +615,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private View presetsPage() {
         return new PresetsPage(look, new View.OnClickListener() {
             @Override
-            public void onClick(View v) { go(SETUP); }
+            public void onClick(View v) { leaveStore(); }
         }, appsRead).view();
     }
 
@@ -980,6 +1004,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         setupAgain = false;
         LinearLayout page = parts.add("Look", Signs.COVER);
 
+        TextView open = look.button(Words.of("Open store"), true);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { openStore(); }
+        });
+        page.addView(look.setting(Words.of("Grim-Store"), note("Looks, clocks, wallpapers, icons, videos, start sounds and apps."), open), look.wide(0));
+
         LinearLayout themes = look.row();
         readStick();
         for (final Theme t : StickFacts.last == null ? Theme.own() : StickFacts.last.themes) {
@@ -1010,7 +1041,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         slide.setHorizontalScrollBarEnabled(false);
         slide.addView(themes);
         themeRow.addView(slide, new LinearLayout.LayoutParams(0, WRAP, 1));
-        page.addView(themeRow, look.wide(0));
+        page.addView(themeRow, look.wide(12));
 
         LinearLayout colorRow = look.row(), top = look.row();
         colorRow.addView(look.text(Words.of("Color"), 24, Look.TEXT, true), look.at(look.px(120), WRAP, 0, 0, 0));
@@ -1037,16 +1068,6 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }
         page.addView(colorRow, look.wide(12));
 
-        TextView language = action(Words.arabic() ? "English" : "\u0627\u0644\u0639\u0631\u0628\u064a\u0629", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Words.setArabic(MainActivity.this, !Words.arabic());
-                updateNoteText = "";
-                rebuildSetup();
-                Widget.follow(MainActivity.this);
-            }
-        });
-        page.addView(look.setting(Words.of("Language"), null, language), look.wide(12));
         final String[] nights = {"Never", "6 PM to 6 AM", "Always"};
         final TextView night = action(Words.of(nights[prefs.getInt("night", 0)]), null);
         night.setOnClickListener(new View.OnClickListener() {
@@ -1059,15 +1080,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Night mode"), null, night), look.wide(12));
-        page.addView(look.setting(Words.of("Presets"), note("Idle videos, wallpapers, icons and apps from the list on GitHub."), action(Words.of("See presets"), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Presets.working == null) Presets.said = "";
-                go(PRESETS);
-            }
-        })), look.wide(12));
         if (Theme.hasWallpaper(this)) {
-            page.addView(look.setting(Words.of("Wallpaper"), note("A picture from your phone or the presets."), action(Words.of("Remove"), new View.OnClickListener() {
+            page.addView(look.setting(Words.of("Wallpaper"), note("A picture from your phone or Grim-Store."), action(Words.of("Remove"), new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     Theme.removeWallpaper(MainActivity.this);
@@ -1082,7 +1096,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         ClockFace.choose(MainActivity.this, look, new Runnable() {
                             @Override
                             public void run() { say("Saved. It shows on the Home page."); }
-                        });
+                        }, moreClocks);
                     }
                 })), look.wide(12));
         page.addView(look.setting(Words.of("Home page panels"), note("Hide the background behind contacts or the music player."),
@@ -1100,15 +1114,15 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         page.addView(look.setting(Words.of("Smooth movement"), note("Turn this off if the unit feels slow."), motion), look.wide(12));
+        addIdleVideo(page);
+
+        addStart(parts.add("Start", Signs.START));
 
         page = parts.add("Driving", Signs.WHEEL);
         addDriving(page);
+        mapSettings = new MapSettings(look, page);
 
-        mapSettings = new MapSettings(look, parts.add("Map", Signs.PIN));
-
-        page = parts.add("Phone link", Signs.DEVICE);
-        addPhoneLink(page);
-
+        page = parts.add("Music", Signs.NOTE);
         final TextView coversNote = look.text("", 20, Look.SOFT, false);
         final Toggle online = new Toggle(this, look.accent);
         final Runnable showOnline = new Runnable() {
@@ -1130,9 +1144,28 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         });
         showOnline.run();
-        page.addView(look.setting(Words.of("Online covers"), coversNote, online), look.wide(14));
+        page.addView(look.setting(Words.of("Online covers"), coversNote, online), look.wide(0));
+        TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
+        covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
+        final TextView seekNote = look.text(BtSeek.state(this), 20, Look.SOFT, false);
+        page.addView(look.setting(Words.of("Move Bluetooth songs"), seekNote, action(Words.of("Try"), new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                v.setEnabled(false);
+                BtSeek.test(getApplicationContext(), new BtSeek.Teller() {
+                    @Override
+                    public void tell(String words, boolean over) {
+                        seekNote.setText(words);
+                        if (over) v.setEnabled(true);
+                    }
+                });
+            }
+        })), look.wide(14));
 
-        addIdleVideo(parts.add("Idle video", Signs.VIDEO));
+        page = parts.add("Phone link", Signs.DEVICE);
+        addPhoneLink(page);
+
 
         page = parts.add("Bluetooth", Signs.PHONE);
         phonesLine = look.text("", 20, Look.SOFT, false);
@@ -1171,8 +1204,56 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         page.addView(putBack, look.at(WRAP, look.px(64), 12, 0, 0));
 
+        originalButton = action("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askToTurnOriginal(); }
+        });
+        page.addView(originalButton, look.at(WRAP, look.px(64), 14, 0, 0));
+        originalNote = look.text("", 20, look.accent, false);
+        Look.put(originalNote, null);
+        page.addView(originalNote, look.wide(10));
+
+        page = parts.add("App", Signs.GRID);
+        LinearLayout app = look.row();
+        appVersion = look.text("", 24, Look.TEXT, true);
+        app.addView(appVersion, new LinearLayout.LayoutParams(0, WRAP, 1));
+        updateButton = action("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { onUpdateButton(); }
+        });
+        app.addView(updateButton, look.at(WRAP, look.px(60), 0, 0, 0));
+        page.addView(app, look.wide(0));
+        updateNote = look.text("", 20, look.accent, false);
+        page.addView(updateNote, look.wide(8));
+        page.addView(look.setting(Words.of("What's New"), note("Every version, what to try, and buttons to say what works."), action(Words.of("Open"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pageBeforeNews = SETUP;
+                go(NEWS);
+            }
+        })), look.wide(14));
+        goBackNote = note("");
+        goBack = action(Words.of("Go back"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askGoBack(); }
+        });
+        page.addView(look.setting(Words.of("Version before"), goBackNote, goBack), look.wide(14));
+        TextView language = action(Words.arabic() ? "English" : "\u0627\u0644\u0639\u0631\u0628\u064a\u0629", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Words.setArabic(MainActivity.this, !Words.arabic());
+                updateNoteText = "";
+                rebuildSetup();
+                Widget.follow(MainActivity.this);
+            }
+        });
+        page.addView(look.setting(Words.of("Language"), null, language), look.wide(14));
+        addBackup(page);
+        addCleaner(page);
+
+        page = parts.add("Help", Signs.HELP);
         LinearLayout check = look.row();
-        page.addView(look.text(Words.of("Bluetooth check"), 24, Look.TEXT, true), look.wide(18));
+        page.addView(look.text(Words.of("Bluetooth check"), 24, Look.TEXT, true), look.wide(0));
         check.addView(action(Words.of("Check again"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1202,37 +1283,17 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             }
         })), look.wide(14));
 
-        final TextView seekNote = look.text(BtSeek.state(this), 20, Look.SOFT, false);
-        page.addView(look.setting(Words.of("Move Bluetooth songs"), seekNote, action(Words.of("Try"), new View.OnClickListener() {
-            @Override
-            public void onClick(final View v) {
-                v.setEnabled(false);
-                BtSeek.test(getApplicationContext(), new BtSeek.Teller() {
-                    @Override
-                    public void tell(String words, boolean over) {
-                        seekNote.setText(words);
-                        if (over) v.setEnabled(true);
-                    }
-                });
-            }
-        })), look.wide(14));
         final TextView reportNote = note("For a unit that isn't fully supported: copies its Bluetooth apps and a list of its parts. No names, numbers or PIN.");
         page.addView(look.setting(Words.of("Unit report"), reportNote, action(Words.of("Save to USB"), new View.OnClickListener() {
             @Override
             public void onClick(View v) { saveReport(v, reportNote); }
         })), look.wide(14));
 
+        addAirTest(page);
+
         checkState = look.text("", 20, Look.TEXT, false);
         checkState.setLineSpacing(0, 1.2f);
         page.addView(checkState, look.wide(12));
-        originalButton = action("", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { askToTurnOriginal(); }
-        });
-        page.addView(originalButton, look.at(WRAP, look.px(64), 14, 0, 0));
-        originalNote = look.text("", 20, look.accent, false);
-        Look.put(originalNote, null);
-        page.addView(originalNote, look.wide(10));
         LinearLayout tests = look.row();
         recordButton = action("", new View.OnClickListener() {
             @Override
@@ -1252,37 +1313,6 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         checkReplies.setLineSpacing(0, 1.2f);
         page.addView(checkReplies, look.wide(12));
         checkAccess();
-
-        page = parts.add("App", Signs.GRID);
-        LinearLayout app = look.row();
-        appVersion = look.text("", 24, Look.TEXT, true);
-        app.addView(appVersion, new LinearLayout.LayoutParams(0, WRAP, 1));
-        updateButton = action("", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { onUpdateButton(); }
-        });
-        app.addView(updateButton, look.at(WRAP, look.px(60), 0, 0, 0));
-        page.addView(app, look.wide(0));
-        updateNote = look.text("", 20, look.accent, false);
-        page.addView(updateNote, look.wide(8));
-        page.addView(look.setting(Words.of("What's New"), note("Every version, what to try, and buttons to say what works."), action(Words.of("Open"), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pageBeforeNews = SETUP;
-                go(NEWS);
-            }
-        })), look.wide(14));
-        goBackNote = note("");
-        goBack = action(Words.of("Go back"), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { askGoBack(); }
-        });
-        page.addView(look.setting(Words.of("Version before"), goBackNote, goBack), look.wide(14));
-        addBackup(page);
-        addCleaner(page);
-        TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
-        covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
         return parts.view();
     }
 
@@ -1452,8 +1482,50 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     private TextView note(String words) { return look.text(Words.of(words), 20, Look.SOFT, false); }
 
-    /** What happens on the road: the start, the floating controls, the speed and the home screen. */
+    /** What happens on the road: the floating controls, the speed and the trip. */
     private void addDriving(LinearLayout page) {
+        final String[] bars = {"Off", "Over maps", "Over every app"};
+        final TextView bar = action(Words.of(bars[MusicBar.mode(this)]), null);
+        bar.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int mode = (MusicBar.mode(MainActivity.this) + 1) % bars.length;
+                MusicBar.setMode(MainActivity.this, mode);
+                bar.setText(Words.of(bars[mode]));
+            }
+        });
+        page.addView(look.setting(Words.of("Floating music controls"),
+                note("Play and skip while a map is open. Drag them where you like."), bar), look.wide(0));
+
+        final TextView speed = action(Words.of(Speed.miles(this) ? "mph" : "km/h"), null);
+        speed.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Speed.setMiles(MainActivity.this, !Speed.miles(MainActivity.this));
+                speed.setText(Words.of(Speed.miles(MainActivity.this) ? "mph" : "km/h"));
+            }
+        });
+        page.addView(look.setting(Words.of("Speed"),
+                note("Shows on the driving screen, from your iPhone's or this unit's GPS. It can differ from the car's own."), speed), look.wide(14));
+
+        final String trips = Words.of("Trip report");
+        final Toggle counts = new Toggle(this, look.accent);
+        counts.show(Trip.on(this), trips);
+        counts.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Trip.turn(MainActivity.this, !Trip.on(MainActivity.this));
+                counts.show(Trip.on(MainActivity.this), trips);
+            }
+        });
+        Trip.Sums driven = Trip.current(this) != null ? Trip.current(this) : Trip.previous(this);
+        TextView tripNote = note("Distance, driving time and speed, from GPS. Only the sums are kept, not where you went.");
+        if (driven != null) tripNote.append("\n" + Words.of(Trip.current(this) != null ? "This trip" : "Last trip") + ": " + Trip.line(this, driven));
+        page.addView(look.setting(trips, tripNote, counts), look.wide(14));
+    }
+
+    /** What happens when the car starts. */
+    private void addStart(LinearLayout page) {
         for (int i = 0; i < 2; i++) {
             final boolean app = i == 0;
             final String name = Words.of(app ? "Open with the car" : "Continue my music");
@@ -1492,61 +1564,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         showBars();
                     }
                 }), greets), look.wide(14));
-        addStart(page);
-
-        final String[] bars = {"Off", "Over maps", "Over every app"};
-        final TextView bar = action(Words.of(bars[MusicBar.mode(this)]), null);
-        bar.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                int mode = (MusicBar.mode(MainActivity.this) + 1) % bars.length;
-                MusicBar.setMode(MainActivity.this, mode);
-                bar.setText(Words.of(bars[mode]));
-            }
-        });
-        page.addView(look.setting(Words.of("Floating music controls"),
-                note("Play and skip while a map is open. Drag them where you like."), bar), look.wide(14));
-
-        final TextView speed = action(Words.of(Speed.miles(this) ? "mph" : "km/h"), null);
-        speed.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Speed.setMiles(MainActivity.this, !Speed.miles(MainActivity.this));
-                speed.setText(Words.of(Speed.miles(MainActivity.this) ? "mph" : "km/h"));
-            }
-        });
-        page.addView(look.setting(Words.of("Speed"),
-                note("Shows on the driving screen, from your iPhone's or this unit's GPS. It can differ from the car's own."), speed), look.wide(14));
-
-        final String trips = Words.of("Trip report");
-        final Toggle counts = new Toggle(this, look.accent);
-        counts.show(Trip.on(this), trips);
-        counts.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Trip.turn(MainActivity.this, !Trip.on(MainActivity.this));
-                counts.show(Trip.on(MainActivity.this), trips);
-            }
-        });
-        Trip.Sums driven = Trip.current(this) != null ? Trip.current(this) : Trip.previous(this);
-        TextView tripNote = note("Distance, driving time and speed, from GPS. Only the sums are kept, not where you went.");
-        if (driven != null) tripNote.append("\n" + Words.of(Trip.current(this) != null ? "This trip" : "Last trip") + ": " + Trip.line(this, driven));
-        page.addView(look.setting(trips, tripNote, counts), look.wide(14));
-        final TextView airNote = note("Tells whether this unit hears your car's A/C. It only listens and sends nothing to the car. Park first, with the engine on.");
-        page.addView(look.setting(Words.of("A/C test"), airNote, action(Words.of("Start test"), new View.OnClickListener() {
-            @Override
-            public void onClick(final View v) {
-                if (AirTest.testing()) return;
-                v.setEnabled(false);
-                AirTest.start(new AirTest.Teller() {
-                    @Override
-                    public void tell(String words, boolean over) {
-                        airNote.setText(words);
-                        if (over) v.setEnabled(true);
-                    }
-                });
-            }
-        })), look.wide(14));
+        addStartShow(page);
 
         final boolean offered = Apps.homeOffered(this);
         Toggle home = new Toggle(this, look.accent);
@@ -1570,6 +1588,24 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         } else {
             page.addView(look.setting(Words.of("Home screen"), homeNote, home), look.wide(14));
         }
+    }
+
+    private void addAirTest(LinearLayout page) {
+        final TextView airNote = note("Tells whether this unit hears your car's A/C. It only listens and sends nothing to the car. Park first, with the engine on.");
+        page.addView(look.setting(Words.of("A/C test"), airNote, action(Words.of("Start test"), new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                if (AirTest.testing()) return;
+                v.setEnabled(false);
+                AirTest.start(new AirTest.Teller() {
+                    @Override
+                    public void tell(String words, boolean over) {
+                        airNote.setText(words);
+                        if (over) v.setEnabled(true);
+                    }
+                });
+            }
+        })), look.wide(14));
     }
 
     /** Covers and songs from the Grim app on the iPhone. */
@@ -1652,7 +1688,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         TextView words = note(stick == null ? "Looking at the USB stick…" : videos == 0 ? "Put MP4 files in the folder Bluetooth+/Videos on the USB stick."
                 : "Plays the stick's videos, without sound, when the screen isn't touched. For when you're parked.");
         if (videos > 0) words.append(" (" + videos + ")");
-        page.addView(look.setting(Words.of("Idle video"), words, idleButton(IdleScreen.WAIT, IdleScreen.MINUTES)), look.wide(0));
+        page.addView(look.setting(Words.of("Idle video"), words, idleButton(IdleScreen.WAIT, IdleScreen.MINUTES)), look.wide(12));
         if (videos == 0) return;
         if (stick.videoProblem != null) page.addView(look.text(stick.videoProblem, 20, Look.TEXT, false), look.wide(8));
         LinearLayout first = look.row(), second = look.row(), third = look.row();
@@ -1758,7 +1794,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     /** The animation and the voice that go with the welcome screen. */
-    private void addStart(LinearLayout page) {
+    private void addStartShow(LinearLayout page) {
         final TextView style = action(Words.of(StartScreen.NAMES[StartScreen.style(this)]), null);
         style.setOnClickListener(new View.OnClickListener() {
             @Override

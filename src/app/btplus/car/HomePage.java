@@ -35,7 +35,7 @@ final class HomePage {
     private final View.OnClickListener allApps, calls, drive;
     private String peopleShown, appsShown;
 
-    HomePage(final Look look, View background, View.OnClickListener drive, View.OnClickListener allApps, View.OnClickListener calls) {
+    HomePage(final Look look, View background, View.OnClickListener drive, View.OnClickListener allApps, View.OnClickListener calls, final Runnable store) {
         this.look = look;
         this.allApps = allApps;
         this.calls = calls;
@@ -56,7 +56,7 @@ final class HomePage {
                         layClock();
                         tick();
                     }
-                });
+                }, store);
             }
         });
         layClock();
@@ -138,17 +138,16 @@ final class HomePage {
         Look.oneLine(weather);
         line.addView(weather, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         when.addView(line, look.at(Look.FILL, look.px(32), 0, 0, 0));
-        int style = ClockFace.style(context);
-        clock = new ClockFace(context, style, look.accent);
-        date = look.text("", ClockFace.round(style) ? 28 : 24, Look.SOFT, false);
-        if (ClockFace.round(style)) {
+        clock = ClockFace.chosen(context, look.accent);
+        date = look.text("", clock.round() ? 28 : 24, Look.SOFT, false);
+        if (clock.round()) {
             LinearLayout both = look.row();
             both.addView(clock, look.at(look.px(196), look.px(196), 0, 0, 20));
             date.setMaxLines(3);
             both.addView(date, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
             when.addView(both, look.wide(6));
         } else {
-            when.addView(clock, look.at(Look.FILL, look.px(style == ClockFace.FLIP ? 134 : 120), 10, 0, 0));
+            when.addView(clock, look.at(Look.FILL, look.px(clock.height()), 10, 0, 0));
             Look.oneLine(date);
             when.addView(date, look.wide(8));
         }

@@ -134,6 +134,27 @@ final class Updater {
         if (to.length() == 0) throw new IOException("the download was empty");
     }
 
+    /** Blocking. Some bytes from the middle of a file. Fails when the server can only send all of it. */
+    static byte[] part(String url, long from, int length) throws IOException {
+        String at = direct(url), range = "bytes=" + from + "-" + (from + length - 1);
+        URLConnection u;
+        try {
+            u = connect(at, "GET", 10000, null, range);
+        } catch (SSLException unknown) {
+            SSLSocketFactory newer = Roots.factory();
+            if (newer == null) throw unknown;
+            u = connect(at, "GET", 10000, newer, range);
+        }
+        try {
+            if (!(u instanceof HttpURLConnection) || ((HttpURLConnection) u).getResponseCode() != 206) throw new IOException("no parts");
+            byte[] b = new byte[length];
+            new java.io.DataInputStream(u.getInputStream()).readFully(b);
+            return b;
+        } finally {
+            if (u instanceof HttpURLConnection) ((HttpURLConnection) u).disconnect();
+        }
+    }
+
     /**
      * Opens Android's installer. Android itself asks to allow installs from Bluetooth+ the first
      * time, and refuses an APK that isn't signed with the same key as this one.
@@ -184,8 +205,11 @@ final class Updater {
         }
     }
 
-    private static URLConnection connect(String url, String method, int readMs, SSLSocketFactory newer) throws IOException {
+    private static URLConnection connect(String url, String method, int readMs, SSLSocketFactory newer) throws IOException { return connect(url, method, readMs, newer, null); }
+
+    private static URLConnection connect(String url, String method, int readMs, SSLSocketFactory newer, String range) throws IOException {
         URLConnection u = new URL(url).openConnection();
+        if (range != null) u.setRequestProperty("Range", range);
         u.setConnectTimeout(CONNECT_MS);
         u.setReadTimeout(readMs);
         if (u instanceof HttpsURLConnection && newer != null) {

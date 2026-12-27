@@ -1,0 +1,11 @@
+{
+  "name": "Day line",
+  "size": [300, 112],
+  "layers": [
+    {"draw": "text", "show": "time", "y": -14, "x": -148, "align": "left", "size": 100, "font": "thin", "color": "text", "most": 250},
+    {"draw": "line", "x": -144, "y": 44, "x2": 144, "y2": 44, "line": 5, "color": "#30FFFFFF"},
+    {"draw": "line", "x": -144, "y": 44, "x2": 144, "y2": 44, "line": 5, "color": "accent", "part": "day"},
+    {"draw": "text", "show": "weekday", "x": 146, "y": -34, "align": "right", "size": 22, "color": "soft"},
+    {"draw": "text", "show": "date", "x": 146, "y": -2, "align": "right", "size": 34, "color": "accent"}
+  ]
+}

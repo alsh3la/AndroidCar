@@ -1,0 +1,8 @@
+{
+  "name": "Neon",
+  "size": [300, 124],
+  "layers": [
+    {"draw": "text", "show": "time", "y": -8, "size": 96, "font": "light", "color": "#FFFFFFFF", "glow": "accent", "most": 286},
+    {"draw": "line", "x": -136, "y": 50, "x2": 136, "y2": 50, "line": 3, "color": "accent", "glow": true}
+  ]
+}

@@ -111,11 +111,13 @@ final class Voice implements MediaPlayer.OnCompletionListener, MediaPlayer.OnErr
     }
 
     /** Plays the person's own start sound. */
-    static void playOwn(Context c) {
+    static void playOwn(Context c) { playOwn(c, StartSound.file(c)); }
+
+    static void playOwn(Context c, File f) {
         stop();
         Voice v = new Voice(c);
         v.own = true;
-        v.left.add(StartSound.file(c));
+        v.left.add(f);
         v.begin();
     }
 

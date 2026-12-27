@@ -28,15 +28,35 @@ final class ClockFace extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
     private final int style, accent;
+    /** From the store, or null for one of the app's own. */
+    private final ClockDesign design;
+    private Calendar now;
     private String shown = "";
     private int minutes;
 
-    ClockFace(Context c, int style, int accent) {
+    ClockFace(Context c, int style, int accent) { this(c, style, null, accent); }
+
+    ClockFace(Context c, ClockDesign design, int accent) { this(c, BOLD, design, accent); }
+
+    private ClockFace(Context c, int style, ClockDesign design, int accent) {
         super(c);
+        this.design = design;
         this.style = style;
         this.accent = accent;
         tick();
     }
+
+    /** The clock that was chosen last. */
+    static ClockFace chosen(Context c, int accent) {
+        ClockDesign d = ClockDesign.chosen(c);
+        return d != null ? new ClockFace(c, d, accent) : new ClockFace(c, style(c), accent);
+    }
+
+    /** Whether it is about as wide as high, so the date goes beside it. */
+    boolean round() { return design != null ? design.round() : round(style); }
+
+    /** How high the Home page makes one that isn't round. */
+    int height() { return design != null || style == FLIP ? 134 : 120; }
 
     static int style(Context c) {
         int s = c.getSharedPreferences("look", Context.MODE_PRIVATE).getInt("clock", BOLD);
@@ -45,34 +65,47 @@ final class ClockFace extends View {
 
     static void setStyle(Context c, int style) {
         c.getSharedPreferences("look", Context.MODE_PRIVATE).edit().putInt("clock", style).apply();
+        ClockDesign.choose(c, null);
     }
 
-    static boolean round(int style) { return style == GAUGE || style == DIAL; }
+    private static boolean round(int style) { return style == GAUGE || style == DIAL; }
 
-    /** Shows every style as it looks now. */
-    static void choose(final Context c, final Look look, final Runnable chosen) {
+    /** Shows every style as it looks now: the app's own, then those from the store. */
+    static void choose(final Context c, final Look look, final Runnable chosen, final Runnable store) {
+        final java.util.List<ClockDesign> more = ClockDesign.kept(c);
+        ClockDesign shows = ClockDesign.chosen(c);
+        int count = NAMES.length + more.size();
         LinearLayout all = look.column();
         all.setPadding(look.px(20), look.px(16), look.px(20), look.px(8));
         final AlertDialog d = new AlertDialog.Builder(c).setTitle(Words.of("Clock style")).setView(look.scroll(all))
-                .setNegativeButton(Words.of("Cancel"), null).create();
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(Words.of("More in Grim-Store"), new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) { store.run(); }
+                }).create();
         LinearLayout line = null;
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < count; i++) {
             if (i % 3 == 0) all.addView(line = look.row(), look.wide(i == 0 ? 0 : 12));
             final int style = i;
+            final ClockDesign design = i < NAMES.length ? null : more.get(i - NAMES.length);
+            boolean on = design == null ? shows == null && i == style(c) : shows != null && shows.id.equals(design.id);
+            String called = design == null ? Words.of(NAMES[i]) : design.name;
             LinearLayout t = look.column();
             t.setGravity(Gravity.CENTER_HORIZONTAL);
             int pad = look.px(10);
             t.setPadding(pad, pad, pad, pad);
-            t.setBackground(look.round(i == style(c) ? Look.RAISED : Look.PANEL, 16));
-            t.addView(new ClockFace(c, i, look.accent), look.at(look.px(150), look.px(112), 0, 0, 0));
-            TextView name = look.text(Words.of(NAMES[i]), 19, i == style(c) ? look.accent : Look.TEXT, true);
+            t.setBackground(look.round(on ? Look.RAISED : Look.PANEL, 16));
+            t.addView(design == null ? new ClockFace(c, i, look.accent) : new ClockFace(c, design, look.accent), look.at(look.px(150), look.px(112), 0, 0, 0));
+            TextView name = look.text(called, 19, on ? look.accent : Look.TEXT, true);
+            Look.oneLine(name);
             Look.center(name);
             t.addView(name, look.wide(6));
-            t.setContentDescription(Words.of(NAMES[i]));
+            t.setContentDescription(called);
             t.setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    setStyle(c, style);
+                    if (design == null) setStyle(c, style);
+                    else ClockDesign.choose(c, design.id);
                     d.dismiss();
                     chosen.run();
                 }
@@ -82,7 +115,7 @@ final class ClockFace extends View {
             line.addView(t, p);
         }
         // Keeps the last line as wide as the others.
-        for (int i = NAMES.length; i % 3 != 0; i++) {
+        for (int i = count; i % 3 != 0; i++) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, 1, 1);
             p.setMarginStart(look.px(12));
             line.addView(new View(c), p);
@@ -92,18 +125,22 @@ final class ClockFace extends View {
 
     /** Called every second. */
     void tick() {
-        String now = DrivePage.clock(getContext());
-        if (now.equals(shown)) return;
-        shown = now;
-        Calendar t = Calendar.getInstance();
-        minutes = t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE);
-        setContentDescription(now);
+        String time = DrivePage.clock(getContext());
+        if (time.equals(shown)) return;
+        shown = time;
+        now = Calendar.getInstance();
+        minutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        setContentDescription(time);
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
+        if (design != null) {
+            design.draw(c, w, h, now, shown, accent, fromRight());
+            return;
+        }
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeCap(Paint.Cap.ROUND);

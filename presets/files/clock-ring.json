@@ -1,0 +1,11 @@
+{
+  "name": "Minute ring",
+  "size": [200, 200],
+  "layers": [
+    {"draw": "arc", "r": 88, "line": 7, "color": "#22FFFFFF"},
+    {"draw": "arc", "r": 88, "to": "minute", "line": 7, "color": "accent", "glow": true},
+    {"draw": "ticks", "count": 12, "r": 76, "in": 71, "line": 2, "color": "#66FFFFFF"},
+    {"draw": "text", "show": "time", "y": -4, "size": 56, "color": "text", "most": 130},
+    {"draw": "text", "show": "weekday", "y": 34, "size": 18, "color": "accent", "most": 90}
+  ]
+}

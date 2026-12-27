@@ -63,6 +63,104 @@
       "about": "✔ Quiet Browser\nVia browser won’t push news and other things to you. No bother to your android devices.\n✔ Mini Browser\nVia browser use much less memory usage on your android devices. Keep your android devices as fast as new.\n✔ Lite Browser\nVia browser is designed for Minimalism. Best choice for geek user and who enjoy lite products.\n✔ Customized Browser\nYou can easily customize Via browser. This is your own web browser. Best android browser for you to design your own homepage.\n✔ Fastest Browser\nVia browser is smooth for most android device. And we optimized a lot for fast browse.",
       "preview": "https://www.apkmirror.com/wp-content/themes/APKMirror/ap_resize/ap_resize.php?src=https%3A%2F%2Fdownloadr2.apkmirror.com%2Fwp-content%2Fuploads%2F2022%2F08%2F04%2F630863327f048.png&w=96&h=96&q=100",
       "url": "https://github.com/alsh3la/Grim/releases/download/via/mark.via.gp_6.9.0-20251223_minAPI14.nodpi._apkmirror.com.apk"
+    },
+    {
+      "id": "look-neon-night",
+      "type": "look",
+      "name": "Neon night",
+      "about": "Pink and violet, with the Neon clock.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/look-neon-night-preview.jpg",
+      "parts": ["wallpaper-neon", "clock-neon", "sound-power"],
+      "colors": {"accent": "#FF5FA8", "background": "#120B1E", "panel": "#1F1533", "raised": "#33224F"}
+    },
+    {
+      "id": "look-classic-gold",
+      "type": "look",
+      "name": "Classic gold",
+      "about": "Warm gold, with a classic dial and gold icons.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/look-classic-gold-preview.jpg",
+      "parts": ["clock-classic", "sample-gold-icons", "sound-chime"],
+      "colors": {"accent": "#E8C06A", "background": "#14110A", "panel": "#231E12", "raised": "#3A311C"}
+    },
+    {
+      "id": "wallpaper-neon",
+      "type": "wallpaper",
+      "name": "Neon road",
+      "about": "A violet evening with a low sun.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/wallpaper-neon-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/wallpaper-neon.jpg"
+    },
+    {
+      "id": "clock-neon",
+      "type": "clock",
+      "name": "Neon",
+      "about": "Thin digits with a light around them.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-neon-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-neon.json"
+    },
+    {
+      "id": "clock-ring",
+      "type": "clock",
+      "name": "Minute ring",
+      "about": "A ring that fills up every hour.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-ring-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-ring.json"
+    },
+    {
+      "id": "clock-classic",
+      "type": "clock",
+      "name": "Classic",
+      "about": "A light dial with Roman numerals.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-classic-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-classic.json"
+    },
+    {
+      "id": "clock-sport",
+      "type": "clock",
+      "name": "Sport",
+      "about": "A dark gauge with orange minutes.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-sport-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-sport.json"
+    },
+    {
+      "id": "clock-stack",
+      "type": "clock",
+      "name": "Stacked",
+      "about": "Large hours over large minutes.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-stack-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-stack.json"
+    },
+    {
+      "id": "clock-day",
+      "type": "clock",
+      "name": "Day line",
+      "about": "The line under the time grows with the day.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-day-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/clock-day.json"
+    },
+    {
+      "id": "sound-chime",
+      "type": "sound",
+      "name": "Soft chime",
+      "about": "Four gentle notes. 5 seconds.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-chime-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-chime.mp3"
+    },
+    {
+      "id": "sound-power",
+      "type": "sound",
+      "name": "Power up",
+      "about": "Rises like something switching on. 5 seconds.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-power-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-power.mp3"
+    },
+    {
+      "id": "sound-morning",
+      "type": "sound",
+      "name": "Calm morning",
+      "about": "A slow, warm melody. 7 seconds.",
+      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-morning-preview.jpg",
+      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sound-morning.mp3"
     }
   ]
 }

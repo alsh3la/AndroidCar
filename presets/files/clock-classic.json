@@ -1,0 +1,15 @@
+{
+  "name": "Classic",
+  "size": [200, 200],
+  "layers": [
+    {"draw": "circle", "r": 98, "color": "#E9CF94", "color2": "#7A5A22"},
+    {"draw": "circle", "r": 91, "color": "#FBF5E6", "color2": "#EADFC4"},
+    {"draw": "arc", "r": 84, "line": 0.8, "color": "#8A6A33"},
+    {"draw": "ticks", "count": 60, "r": 84, "in": 79, "line": 1, "color": "#5B4A2C", "flat": true},
+    {"draw": "ticks", "count": 12, "r": 84, "in": 76, "line": 3, "color": "#3A2D18", "flat": true},
+    {"draw": "numbers", "kind": "roman", "r": 61, "size": 16, "font": "serif", "color": "#2B2113"},
+    {"draw": "hand", "of": "hour", "r": 44, "back": 12, "line": 9, "shape": "point", "color": "#1E1A14"},
+    {"draw": "hand", "of": "minute", "r": 74, "back": 16, "line": 6, "shape": "point", "color": "#1E1A14"},
+    {"draw": "circle", "r": 5, "color": "#B08A45"}
+  ]
+}
