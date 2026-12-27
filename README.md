@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.39, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.40, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.39.apk](releases/bluetooth-plus-0.39.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.40.apk](releases/bluetooth-plus-0.40.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -48,13 +48,21 @@ It is off by default, and only phones that entered the code can send anything. R
 
 ## Bluetooth+ Remote for Android phones
 
-[bluetooth-plus-remote-0.2.apk](releases/bluetooth-plus-remote-0.2.apk) (Android 6 or newer) does from an Android phone what Grim does from an iPhone, as far as the music goes: it shows what plays in the car with its cover, plays, skips and moves it, searches the songs and playlists on the USB stick, and sends places, links, text, songs and MP4 videos. Places can come straight from Google Maps with **Share > Bluetooth+ Remote**.
+[bluetooth-plus-remote-0.3.apk](releases/bluetooth-plus-remote-0.3.apk) (Android 6 or newer) does from an Android phone what Grim does from an iPhone, as far as the music goes: it shows what plays in the car with its cover, plays, skips and moves it, searches the songs and playlists on the USB stick, and sends places, links, text, songs and MP4 videos. Places can come straight from Google Maps with **Share > Bluetooth+ Remote**.
 
 1. Turn on the phone's hotspot and connect the unit to it.
 2. Turn on **Setup > Phone link** in the newest Bluetooth+ in the car.
 3. Type its code in the Remote.
 
 It is built with `remote/build.sh` and tested against the car app with `remote/test/test.sh`.
+
+## Updates, What's New and the log
+
+**Setup > App** checks for updates. **What's New** there lists every version. The list is [res/raw/whatsnew.json](res/raw/whatsnew.json): a copy comes with the app, and new entries on GitHub are added to the file on the unit, so it also opens without internet. The buttons "Works" and "Doesn't work" only write to the log.
+
+**Version before** goes back one version and keeps the settings. Android refuses an older version number, so `make-back.sh` builds the older version again with a higher number, listed in `releases/back.txt`. The unit keeps that file, with a copy in the folder `go-back` on the USB stick. If the app closes by itself three times soon after a start, a separate page offers the same.
+
+A phone that entered the code can get the log: **Car > Send the Car's Log** in Grim, or **Menu > Send the car's log** in the Remote. It holds the unit's model and version, a list of the apps that came with the unit, the answers and the log, but no names, phone numbers or songs.
 
 ## Trips and the A/C test
 

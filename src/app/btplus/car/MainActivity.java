@@ -30,7 +30,7 @@ import java.util.Locale;
 
 public final class MainActivity extends Activity implements BtLink.Listener,
         SongLibrary.Listener, SongPlayer.Listener {
-    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9;
+    private static final int MUSIC = 0, SONGS = 1, PHONES = 2, CALLS = 3, SETUP = 4, DRIVE = 5, HOME = 6, MAP = 7, APPS = 8, VIDEOS = 9, NEWS = 10;
     private static final int FILL = Look.FILL, WRAP = Look.WRAP;
 
     private final Handler clock = new Handler();
@@ -87,6 +87,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     private static Updater.Release available;
     private static boolean checkedThisRun;
     private boolean downloading;
+    private static final long CHECK_AGAIN_MS = 60000;
+    private int checksLeft = 10;
+    private final Runnable checkAgain = new Runnable() {
+        @Override
+        public void run() { if (!isFinishing() && available == null) checkUpdate(false); }
+    };
+    /** The version that can be gone back to, once its file is here. */
+    private static String backTo;
+    private int pageBeforeNews = SETUP;
+    private TextView goBack, goBackNote;
     private String updateNoteText = "";
     private TextView linkNote, linkForget;
     private Toggle linkSwitch;
@@ -133,6 +143,16 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         UsbLog.begin(this);
+        if (Starts.failing(this)) {
+            startActivity(new Intent(this, RescueActivity.class));
+            finish();
+            return;
+        }
+        Starts.began();
+        clock.postDelayed(new Runnable() {
+            @Override
+            public void run() { Starts.fine(getApplicationContext()); }
+        }, Starts.SOON_MS);
         Words.load(this);
         bt = BtLink.get();
         prefs = getSharedPreferences("look", MODE_PRIVATE);
@@ -144,6 +164,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         LinkService.follow(this);
         if (state != null) page = state.getInt("page", MUSIC);
         else if (asHome(getIntent())) page = HOME;
+        if (News.fresh(this)) {
+            pageBeforeNews = page == NEWS ? HOME : page;
+            page = NEWS;
+        }
         build();
     }
 
@@ -298,7 +322,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         bar.addView(pills, new LinearLayout.LayoutParams(WRAP, WRAP));
         int[] order = {HOME, MAP, MUSIC, SONGS, CALLS}, signs = {Signs.HOME, Signs.PIN, Signs.NOTE, Signs.SONGS, Signs.PHONE};
         String[] names = {"Home", "Map", "Music", "Songs", "Calls"};
-        tabs = new TextView[VIDEOS + 1];
+        tabs = new TextView[NEWS + 1];
         for (int n = 0; n < order.length; n++) {
             final int target = order[n];
             TextView t = look.text(Words.of(names[n]), 22, Look.SOFT, true);
@@ -442,6 +466,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         if (video.showing()) video.close();
         else if (page == DRIVE) go(pageBeforeDrive);
         else if (page == VIDEOS) go(pageBeforeVideos);
+        else if (page == NEWS) go(pageBeforeNews);
         else if (page == APPS) go(HOME);
         else if (page == PHONES) backToSetup();
         else if (!Apps.isHome(this)) super.onBackPressed();
@@ -510,7 +535,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             tabs[i].setSelected(on);
         }
         pills.choose(chosen);
-        boolean inSetup = page == SETUP || page == PHONES;
+        boolean inSetup = page == SETUP || page == PHONES || page == NEWS;
         setup.set(Signs.SLIDERS, Words.of("Setup"), inSetup ? look.accent : 0x24FFFFFF, inSetup ? Look.ON_ACCENT : Look.TEXT);
         setup.setSelected(inSetup);
         Theme.clear(root, page == HOME || page == DRIVE);
@@ -551,7 +576,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         View v = page == MUSIC ? musicPage() : page == SONGS ? songs.view() : page == PHONES ? phonesPage()
                 : page == CALLS ? calls.view() : page == DRIVE ? drive.view() : page == HOME ? home.view() : page == APPS ? apps.view()
-                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : setupPage();
+                : page == MAP ? map.view() : page == VIDEOS ? videosPage() : page == NEWS ? newsPage() : setupPage();
         content.addView(v, new FrameLayout.LayoutParams(FILL, FILL));
     }
 
@@ -561,6 +586,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private int pageBeforeVideos = SONGS;
+
+    private View newsPage() {
+        return new NewsPage(look, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { go(pageBeforeNews); }
+        }).view();
+    }
 
     private View videosPage() {
         return new VideosPage(look, new View.OnClickListener() {
@@ -1203,6 +1235,19 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         page.addView(app, look.wide(0));
         updateNote = look.text("", 20, look.accent, false);
         page.addView(updateNote, look.wide(8));
+        page.addView(look.setting(Words.of("What's New"), note("Every version, what to try, and buttons to say what works."), action(Words.of("Open"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pageBeforeNews = SETUP;
+                go(NEWS);
+            }
+        })), look.wide(14));
+        goBackNote = note("");
+        goBack = action(Words.of("Go back"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { askGoBack(); }
+        });
+        page.addView(look.setting(Words.of("Version before"), goBackNote, goBack), look.wide(14));
         addBackup(page);
         TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
         covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -1936,11 +1981,60 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         else if (loud) updateNoteText = Words.of("You have the latest version.");
                         UsbLog.add("update check: " + (release != null ? "v" + release.versionName + " available"
                                 : error != null ? "failed: " + error : "up to date"));
+                        // The hotspot often comes some time after the start.
+                        if (error != null && !loud && checksLeft-- > 0) clock.postDelayed(checkAgain, CHECK_AGAIN_MS);
                         if (page == SETUP) updateSetup();
                     }
                 });
+                if (error == null) getReady();
             }
         }).start();
+    }
+
+    /** Blocking. Once there is internet: the list of versions, and the version before this one. */
+    private void getReady() {
+        final android.content.Context app = getApplicationContext();
+        try {
+            int more = News.fetch(app);
+            if (more > 0) UsbLog.add("what's new: " + more + " more versions");
+        } catch (Exception e) {
+            UsbLog.add("what's new failed: " + e.getMessage());
+        }
+        String version;
+        try {
+            version = GoBack.prepare(app);
+        } catch (Exception e) {
+            UsbLog.add("go back failed: " + e.getMessage());
+            version = GoBack.ready(app);
+        }
+        final String found = version;
+        clock.post(new Runnable() {
+            @Override
+            public void run() {
+                backTo = found;
+                if (page == SETUP) updateSetup();
+            }
+        });
+    }
+
+    private void askGoBack() {
+        if (backTo == null) return;
+        new AlertDialog.Builder(this).setTitle(Words.of("Go back to ") + backTo + "?")
+                .setMessage(Words.of("Your settings stay. To return to this version, wait for the next update."))
+                .setPositiveButton(Words.of("Go back"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        try {
+                            GoBack.install(getApplicationContext());
+                            updateNoteText = Words.of("Follow Android's installer to finish. If it asks, allow installs from Bluetooth+.");
+                            UsbLog.add("go back: installer opened for " + backTo);
+                        } catch (RuntimeException noInstaller) {
+                            updateNoteText = Words.of("This unit has no installer that Bluetooth+ can open.");
+                            UsbLog.add("go back: installer refused, " + noInstaller.getClass().getSimpleName());
+                        }
+                        if (page == SETUP) updateSetup();
+                    }
+                }).setNegativeButton(Words.of("Cancel"), null).show();
     }
 
     private void downloadAndInstall() {
@@ -1955,7 +2049,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                 String problem = null;
                 java.io.File apk = null;
                 try {
-                    apk = Updater.download(getApplicationContext(), r, new Updater.Progress() {
+                    apk = Updater.download(getApplicationContext(), r, Updater.APK_NAME, new Updater.Progress() {
                         @Override
                         public void downloaded(final int percent) {
                             clock.post(new Runnable() {
@@ -2011,6 +2105,9 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                     + (available.notes.isEmpty() ? "" : " " + available.notes);
         }
         Look.put(updateNote, bt.demo() ? null : updateNoteText);
+        goBack.setEnabled(backTo != null);
+        goBackNote.setText(backTo == null ? Words.of("Kept on this unit after the next check for updates, if there is one.")
+                : backTo + Words.of(" is kept on this unit. Going back keeps your settings."));
         // Remembered, so that they can be put back if the unit ever loses them again.
         if (!bt.demo() && bt.unitName() != null) prefs.edit().putString("name", bt.unitName()).apply();
         if (!bt.demo() && bt.pin() != null) prefs.edit().putString("pin", bt.pin()).apply();

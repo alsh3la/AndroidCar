@@ -32,16 +32,7 @@ final class UnitReport {
     static int save(Context c, File stick) throws IOException {
         File folder = new File(stick, FOLDER);
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("can't make a folder");
-        StringBuilder s = new StringBuilder("Bluetooth+ unit report\n");
-        s.append("Model: ").append(Build.MODEL).append("\nMaker: ").append(Build.MANUFACTURER)
-                .append("\nBoard: ").append(Build.BOARD).append(" / ").append(Build.HARDWARE)
-                .append("\nBuild: ").append(Build.DISPLAY)
-                .append("\nAndroid: ").append(Build.VERSION.RELEASE).append(", SDK ").append(Build.VERSION.SDK_INT)
-                .append("\nTopway: ").append(TopwayChannel.present()).append(' ').append(TopwayChannel.property("ro.tw.version"))
-                .append("\nNWD service: ").append(NwdChannel.owner()).append('\n');
-        if (NwdChannel.present()) {
-            for (String type : new String[]{NwdChannel.FEATURE, NwdChannel.CALLBACK}) describe(type, s);
-        }
+        StringBuilder s = head();
         PackageManager all = c.getPackageManager();
         s.append("\nApps that came with the unit:\n");
         int copied = 0;
@@ -66,13 +57,45 @@ final class UnitReport {
                 s.append("    not copied: ").append(e.getMessage()).append('\n');
             }
         }
+        services(all, s);
+        write(new java.io.ByteArrayInputStream(s.toString().getBytes("UTF-8")), new File(folder, FILE));
+        UsbLog.add("unit report saved, apps " + copied);
+        return copied;
+    }
+
+    /** The same list without copying any app. */
+    static String text(Context c) {
+        StringBuilder s = head();
+        PackageManager all = c.getPackageManager();
+        s.append("\nApps that came with the unit:\n");
+        for (PackageInfo p : all.getInstalledPackages(0)) {
+            if (p.applicationInfo != null && (p.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                s.append(p.packageName).append("  ").append(p.versionName).append('\n');
+            }
+        }
+        services(all, s);
+        return s.toString();
+    }
+
+    private static StringBuilder head() {
+        StringBuilder s = new StringBuilder("Bluetooth+ unit report\n");
+        s.append("Model: ").append(Build.MODEL).append("\nMaker: ").append(Build.MANUFACTURER)
+                .append("\nBoard: ").append(Build.BOARD).append(" / ").append(Build.HARDWARE)
+                .append("\nBuild: ").append(Build.DISPLAY)
+                .append("\nAndroid: ").append(Build.VERSION.RELEASE).append(", SDK ").append(Build.VERSION.SDK_INT)
+                .append("\nTopway: ").append(TopwayChannel.present()).append(' ').append(TopwayChannel.property("ro.tw.version"))
+                .append("\nNWD service: ").append(NwdChannel.owner()).append('\n');
+        if (NwdChannel.present()) {
+            for (String type : new String[]{NwdChannel.FEATURE, NwdChannel.CALLBACK}) describe(type, s);
+        }
+        return s;
+    }
+
+    private static void services(PackageManager all, StringBuilder s) {
         s.append("\nServices for ").append(NwdChannel.START).append(":\n");
         for (ResolveInfo r : all.queryIntentServices(new Intent(NwdChannel.START), 0)) {
             if (r.serviceInfo != null) s.append(r.serviceInfo.packageName).append('/').append(r.serviceInfo.name).append('\n');
         }
-        write(new java.io.ByteArrayInputStream(s.toString().getBytes("UTF-8")), new File(folder, FILE));
-        UsbLog.add("unit report saved, apps " + copied);
-        return copied;
     }
 
     /** The unit maker's Bluetooth and phone apps, but not Android's own. */

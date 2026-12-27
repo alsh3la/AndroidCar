@@ -42,10 +42,13 @@ final class Car {
     static final class Answer {
         final int status;
         final byte[] body;
+        /** What the car calls the file in it, or null. */
+        final String name;
 
-        Answer(int status, byte[] body) {
+        Answer(int status, byte[] body, String name) {
             this.status = status;
             this.body = body;
+            this.name = name;
         }
 
         boolean ok() { return status == 200; }
@@ -240,7 +243,9 @@ final class Car {
             InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream();
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             if (in != null) copy(in, all, null);
-            return new Answer(status, all.toByteArray());
+            String about = c.getHeaderField("Content-Disposition");
+            int from = about == null ? -1 : about.indexOf("filename=\""), to = about == null ? -1 : about.lastIndexOf('"');
+            return new Answer(status, all.toByteArray(), from >= 0 && to > from + 10 ? about.substring(from + 10, to) : null);
         } finally {
             c.disconnect();
         }

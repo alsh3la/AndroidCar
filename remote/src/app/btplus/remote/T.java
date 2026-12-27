@@ -70,7 +70,11 @@ final class T {
                 "Send to the car", "إرسال إلى السيارة", "Cancel", "إلغاء",
                 "Menu", "القائمة", "Disconnect from this car", "قطع الربط بهذه السيارة",
                 "The car didn't get that. Try again.", "لم يصل ذلك إلى السيارة. حاول مرة أخرى.",
-                "Connect to the car first.", "اتصل بالسيارة أولاً."
+                "Connect to the car first.", "اتصل بالسيارة أولاً.",
+                "Send the car's log", "إرسال سجل السيارة",
+                "Getting the car's log…", "جارٍ جلب سجل السيارة…",
+                "Update Bluetooth+ in the car to 0.40 first.", "حدّث Bluetooth+ في السيارة إلى 0.40 أولاً.",
+                "The car isn't connected.", "السيارة غير متصلة."
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

@@ -38,6 +38,7 @@ final class UsbLog {
     static synchronized void begin(Context c) {
         if (context != null) return;
         context = c.getApplicationContext();
+        Starts.began();
         HandlerThread t = new HandlerThread("usb-log");
         t.start();
         writer = new Handler(t.getLooper());
@@ -60,6 +61,7 @@ final class UsbLog {
                 e.printStackTrace(new PrintWriter(s));
                 add("CRASH on " + thread.getName() + "\n" + s);
                 write();
+                Starts.crashed(app);
                 Apps.crashed(app);
                 if (before != null) before.uncaughtException(thread, e);
             }
@@ -130,6 +132,41 @@ final class UsbLog {
             status = "saving to the USB stick";
         } catch (IOException e) {
             status = "can't write to the USB stick (" + e.getMessage() + ")";
+        }
+    }
+
+    /** Writes the newest part of the log, from the stick and from memory. A line that is being saved comes only once. */
+    static synchronized void copyTo(java.io.OutputStream out) throws IOException {
+        File folder = stick();
+        if (folder != null) {
+            File now = new File(folder, FILE);
+            try {
+                long left = LARGEST_FILE - now.length();
+                if (left > 0) tail(new File(folder, "older-" + FILE), left, out);
+                tail(now, LARGEST_FILE, out);
+            } catch (IOException pulledOut) {
+                out.write("(the rest on the USB stick can't be read)\n".getBytes("UTF-8"));
+            }
+        }
+        List<String> lines;
+        synchronized (waiting) {
+            lines = new ArrayList<String>(waiting);
+        }
+        for (String l : lines) out.write((l + "\n").getBytes("UTF-8"));
+    }
+
+    private static void tail(File f, long most, java.io.OutputStream out) throws IOException {
+        if (!f.isFile()) return;
+        java.io.RandomAccessFile in = new java.io.RandomAccessFile(f, "r");
+        try {
+            if (in.length() > most) {
+                in.seek(in.length() - most);
+                in.readLine();
+            }
+            byte[] b = new byte[65536];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        } finally {
+            in.close();
         }
     }
 

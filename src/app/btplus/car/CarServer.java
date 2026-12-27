@@ -52,6 +52,7 @@ import java.util.concurrent.TimeUnit;
  * <pre>
  * GET  /hello                      who this is; the only answer without a token, next to:
  * POST /pair?code=123456           {"token": "..."}
+ * GET  /log                        the log, the unit report and the answers on What's New, as one text file with a name
  * GET  /songs                      [{"name": "a.mp3", "size": 123}, ...] what was sent before
  * PUT  /songs?name=a.mp3           a song, as it is on the phone
  * PUT  /cover?title=...&artist=... the cover of a song that the phone plays over Bluetooth
@@ -546,6 +547,18 @@ final class CarServer {
             return SongCheck.from(context, SongLibrary.get(context).songs(), from).toString();
         }
         if (what.equals("GET /state")) return Desk.state(context);
+        if (what.equals("GET /log")) {
+            UsbLog.begin(context);
+            byte[] log = LogForPhone.text(context);
+            java.io.OutputStream out = phone.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=\"" + LogForPhone.name(context)
+                    + "\"\r\nContent-Length: " + log.length + "\r\nConnection: close\r\n\r\n").getBytes("US-ASCII"));
+            out.write(log);
+            out.flush();
+            phone.shutdownOutput();
+            UsbLog.add("log: sent to a phone, " + (log.length >> 10) + " KB");
+            return null;
+        }
         if (what.equals("GET /art")) {
             byte[] cover = Desk.cover(context);
             if (cover == null) throw new Refused(404, "no cover");

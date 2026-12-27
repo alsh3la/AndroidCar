@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.btplus.car"
-    android:versionCode="39"
-    android:versionName="0.39">
+    android:versionCode="400"
+    android:versionName="0.40">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="22" />
 
@@ -42,6 +42,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Opens when the app keeps closing after its start. A process of its own keeps it out of that. -->
+        <activity
+            android:name=".RescueActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":rescue"
+            android:taskAffinity="app.btplus.car.rescue" />
         <!-- Off until it is turned on in Setup, so the unit doesn't ask about home screens before. -->
         <activity-alias
             android:name=".HomeScreen"

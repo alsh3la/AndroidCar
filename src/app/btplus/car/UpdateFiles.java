@@ -19,17 +19,20 @@ public final class UpdateFiles extends ContentProvider {
     @Override
     public boolean onCreate() { return true; }
 
-    private File file() { return new File(getContext().getFilesDir(), Updater.APK_NAME); }
+    /** The newer version or the one to go back to, and nothing else. */
+    private File file(Uri uri) {
+        return new File(getContext().getFilesDir(), GoBack.NAME.equals(uri.getLastPathSegment()) ? GoBack.NAME : Updater.APK_NAME);
+    }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(file(), ParcelFileDescriptor.MODE_READ_ONLY);
+        return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override
     public Cursor query(Uri uri, String[] want, String sel, String[] args, String order) {
         MatrixCursor c = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        c.addRow(new Object[]{"bluetooth-plus.apk", file().length()});
+        c.addRow(new Object[]{"bluetooth-plus.apk", file(uri).length()});
         return c;
     }
 

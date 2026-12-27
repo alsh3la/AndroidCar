@@ -517,7 +517,28 @@ final class Words {
                 "The unit hears the car, but nothing changed with the A/C.", "يسمع الجهاز السيارة، لكن لم يتغير شيء مع المكيف.",
                 "Something changed, but too little to be sure. Try again and turn the knob more often.", "تغير شيء، لكنه قليل للتأكد. أعد المحاولة وحرّك المفتاح مرات أكثر.",
                 "The unit seems to hear the A/C: message ", "يبدو أن الجهاز يسمع المكيف: الرسالة ",
-                "The details are in the USB log.", "التفاصيل في سجل USB."
+                "The details are in the USB log.", "التفاصيل في سجل USB.",
+                "What's New", "الجديد",
+                "Open", "افتح",
+                "Works", "يعمل",
+                "Doesn't work", "لا يعمل",
+                "Go back", "رجوع للإصدار",
+                "Go back to ", "الرجوع إلى ",
+                "Try again", "حاول مرة أخرى",
+                "experimental", "تجريبي",
+                "not installed yet", "لم يُثبت بعد",
+                "You have ", "لديك ",
+                "Try: ", "جرّب: ",
+                "Thank you. Your answer goes with the log.", "شكرًا. تُرسل إجابتك مع السجل.",
+                "Every version, what to try, and buttons to say what works.", "كل إصدار وما يمكن تجربته وأزرار لتقول ما الذي يعمل.",
+                "Version before", "الإصدار السابق",
+                "Kept on this unit after the next check for updates, if there is one.", "يُحفظ على هذا الجهاز بعد البحث القادم عن التحديثات، إن وُجد.",
+                " is kept on this unit. Going back keeps your settings.", " محفوظ على هذا الجهاز. الرجوع إليه يُبقي إعداداتك.",
+                "Your settings stay. To return to this version, wait for the next update.", "تبقى إعداداتك. للعودة إلى هذا الإصدار، انتظر التحديث القادم.",
+                "Bluetooth+ closed by itself three times", "أُغلق Bluetooth+ وحده ثلاث مرات",
+                "You can go back to the version before. Your settings stay.", "يمكنك الرجوع إلى الإصدار السابق. تبقى إعداداتك.",
+                "Looking for other versions…", "جارٍ البحث عن إصدارات أخرى…",
+                "No other version is here. Connect the unit to the internet and open this page again.", "لا يوجد إصدار آخر هنا. صِل الجهاز بالإنترنت وافتح هذه الصفحة مرة أخرى."
         };
         for (int i = 0; i < pairs.length; i += 2) ARABIC.put(pairs[i], pairs[i + 1]);
     }

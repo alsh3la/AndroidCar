@@ -176,10 +176,14 @@ public final class MainActivity extends Activity {
 
     private void menu() {
         String language = T.arabic() ? "English" : "العربية";
-        String[] all = car.paired() ? new String[]{language, T.of("Disconnect from this car")} : new String[]{language};
+        String[] all = car.paired() ? new String[]{language, T.of("Send the car's log"), T.of("Disconnect from this car")} : new String[]{language};
         new AlertDialog.Builder(this).setItems(all, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int i) {
+                if (i == 1) {
+                    sendLog();
+                    return;
+                }
                 if (i == 0) T.setArabic(MainActivity.this, !T.arabic());
                 else {
                     car.forget();
@@ -867,6 +871,43 @@ public final class MainActivity extends Activity {
             case 507: return "There is no room in the car.";
             default: return "It didn't work. Try again.";
         }
+    }
+
+    /** Gets the log from the car and opens Android's list of apps to send it with. */
+    private void sendLog() {
+        say("Getting the car's log…");
+        slow.execute(new Runnable() {
+            @Override
+            public void run() {
+                String problem = null;
+                android.net.Uri log = null;
+                try {
+                    Car.Answer a = car.get("/log");
+                    if (a.ok()) {
+                        String phone = "\n==== Sent with Bluetooth+ Remote " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName
+                                + " on " + android.os.Build.MODEL + ", SDK " + android.os.Build.VERSION.SDK_INT + "\n";
+                        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                        all.write(a.body);
+                        all.write(phone.getBytes("UTF-8"));
+                        log = LogFile.save(MainActivity.this, a.name, all.toByteArray());
+                    } else {
+                        problem = a.status == 404 ? "Update Bluetooth+ in the car to 0.40 first." : "It didn't work. Try again.";
+                    }
+                } catch (Exception lost) {
+                    problem = "The car isn't connected.";
+                }
+                final String said = problem;
+                final android.net.Uri found = log;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        if (said != null) say(said);
+                        else startActivity(Intent.createChooser(LogFile.share(found), T.of("Send the car's log")));
+                    }
+                });
+            }
+        });
     }
 
     private void say(String what) { sayAs(T.of(what)); }

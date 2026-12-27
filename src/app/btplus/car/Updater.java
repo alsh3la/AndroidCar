@@ -24,8 +24,8 @@ final class Updater {
     static final String APK_NAME = "update.apk";
     private static final int CONNECT_MS = 15000, READ_MS = 60000, LARGEST = 32 << 20;
 
-    /** The address of the list, which tests point at a local server. */
-    private static String manifest = MANIFEST;
+    /** The addresses of the lists, which tests point at a local server. */
+    private static String manifest = MANIFEST, backManifest = "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/back.txt";
 
     private Updater() {}
 
@@ -55,7 +55,18 @@ final class Updater {
 
     /** Blocking. Returns a newer release, null when up to date, or throws on a problem. */
     static Release check(Context c) throws IOException {
-        String[] lines = fetchText(manifest).split("\n", 4);
+        Release r = read(manifest);
+        return r.versionCode <= installedCode(c) ? null : r;
+    }
+
+    /** Blocking. The version to go back to from this one, or null when the list is about another. */
+    static Release before(Context c) throws IOException {
+        Release r = read(backManifest);
+        return GoBack.fits(installedCode(c), r.versionCode) ? r : null;
+    }
+
+    private static Release read(String list) throws IOException {
+        String[] lines = fetchText(list).split("\n", 4);
         if (lines.length < 3) throw new IOException("the update list looks wrong");
         int code;
         try {
@@ -64,15 +75,14 @@ final class Updater {
             throw new IOException("the update list looks wrong");
         }
         String url = lines[2].trim();
-        if (!url.startsWith("https://") && manifest.equals(MANIFEST)) throw new IOException("the update address isn't safe");
-        if (code <= installedCode(c)) return null;
+        if (!url.startsWith("https://") && list.startsWith("https://")) throw new IOException("the update address isn't safe");
         return new Release(code, lines[1].trim(), url, lines.length > 3 ? lines[3].trim() : "");
     }
 
     /** Blocking. Downloads the APK into the app's folder and returns it. */
-    static File download(Context c, Release r, Progress progress) throws IOException {
-        File f = new File(c.getFilesDir(), APK_NAME);
-        File part = new File(c.getFilesDir(), APK_NAME + ".part");
+    static File download(Context c, Release r, String name, Progress progress) throws IOException {
+        File f = new File(c.getFilesDir(), name);
+        File part = new File(c.getFilesDir(), name + ".part");
         URLConnection u = open(r.apkUrl);
         long total = u.getContentLength();
         InputStream in = u.getInputStream();
@@ -109,7 +119,7 @@ final class Updater {
     static void install(Context c, File apk) {
         Uri uri;
         if (Build.VERSION.SDK_INT >= 24) {
-            uri = Uri.parse("content://" + c.getPackageName() + ".updates/" + APK_NAME);
+            uri = Uri.parse("content://" + c.getPackageName() + ".updates/" + apk.getName());
         } else {
             // Older installers only read plain files.
             apk.setReadable(true, false);
@@ -120,7 +130,7 @@ final class Updater {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    private static String fetchText(String url) throws IOException {
+    static String fetchText(String url) throws IOException {
         URLConnection u = open(url);
         InputStream in = u.getInputStream();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
