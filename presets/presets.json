@@ -1,10 +1,10 @@
 {
   "items": [
     {
-      "id": "preset1-",
+      "id": "preset",
       "type": "wallpaper",
-      "name": "Preset1-",
-      "about": "W1",
+      "name": "Preset",
+      "about": "Grim1",
       "preview": "https://github.com/alsh3la/Grim/releases/download/via/685A2681-7D88-4A53-9092-6E4A00F1130B.PNG",
       "url": "https://github.com/alsh3la/Grim/releases/download/via/685A2681-7D88-4A53-9092-6E4A00F1130B.PNG"
     },
