@@ -1,4 +1,4 @@
-420
-0.42
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.42.apk
-Experimental: the original app's call bar goes away by itself after a call, and Setup > Bluetooth has a button for a bar that stays.
+430
+0.43
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.43.apk
+Experimental: a Cleaner in Setup > App, for Bluetooth+ only or the full unit.

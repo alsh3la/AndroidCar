@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.btplus.car"
-    android:versionCode="420"
-    android:versionName="0.42">
+    android:versionCode="430"
+    android:versionName="0.43">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="22" />
 
@@ -20,6 +20,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- Keeps the Wi-Fi awake for the phone link. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- For the cleaner: closes apps that wait in the background. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- Lets Android offer this app under "Select mock location app": the phone can be this unit's GPS. -->

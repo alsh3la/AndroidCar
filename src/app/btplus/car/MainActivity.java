@@ -1279,10 +1279,129 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         });
         page.addView(look.setting(Words.of("Version before"), goBackNote, goBack), look.wide(14));
         addBackup(page);
+        addCleaner(page);
         TextView covers = look.text(SongCache.state(this, library.folder()), 22, Look.SOFT, false);
         covers.setGravity(android.view.Gravity.CENTER_VERTICAL);
         page.addView(look.setting(Words.of("Saved covers"), note("Song names and covers are kept, so that they don't have to be read at every start."), covers), look.wide(14));
         return parts.view();
+    }
+
+    /** What the cleaner said last, and whether it is at work. */
+    private String cleanerSaid;
+    private boolean cleaning;
+    private TextView cleanerNote;
+
+    private void addCleaner(LinearLayout page) {
+        cleanerNote = look.text(cleanerSaid != null ? cleanerSaid : cleanerHint(), 20, Look.SOFT, false);
+        page.addView(look.setting(Words.of("Cleaner"), cleanerNote), look.wide(14));
+        LinearLayout buttons = look.row();
+        buttons.addView(action(Words.of("Bluetooth+ only"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { lookForWaste(false); }
+        }), look.at(WRAP, look.px(60), 0, 0, 12));
+        buttons.addView(action(Words.of("Full unit"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { lookForWaste(true); }
+        }), look.at(WRAP, look.px(60), 0, 0, 12));
+        buttons.addView(action(Words.of("Android's storage page"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+                } catch (RuntimeException notHere) {
+                    sayCleaner(Words.of("This unit doesn't have that page."));
+                }
+            }
+        }), look.at(WRAP, look.px(60), 0, 0, 0));
+        page.addView(buttons, look.wide(8));
+    }
+
+    private static String cleanerHint() {
+        return Words.of("Removes temporary files and frees memory. Your settings, songs, videos and saved covers stay.");
+    }
+
+    private void sayCleaner(String words) {
+        cleanerSaid = words;
+        if (cleanerNote != null) cleanerNote.setText(words);
+    }
+
+    private static String size(long bytes) {
+        return bytes < 1 << 20 ? (bytes + 1023) / 1024 + " KB" : bytes < 1L << 30 ? (bytes >> 20) + " MB"
+                : String.format(java.util.Locale.US, "%.1f GB", bytes / (float) (1 << 30));
+    }
+
+    /** Looks first, then asks: nothing is removed before a yes. */
+    private void lookForWaste(final boolean whole) {
+        if (cleaning) return;
+        cleaning = true;
+        sayCleaner(Words.of("Looking…"));
+        final android.content.Context app = getApplicationContext();
+        new Thread("cleaner") {
+            @Override
+            public void run() {
+                Cleaner.Found f = null;
+                try {
+                    f = Cleaner.look(app, whole);
+                } catch (RuntimeException e) {
+                    UsbLog.add("cleaner: couldn't look, " + e.getClass().getSimpleName());
+                }
+                final Cleaner.Found found = f;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        cleaning = false;
+                        if (isFinishing()) return;
+                        if (found == null) sayCleaner(Words.of("The cleaner couldn't finish."));
+                        else askToClean(found);
+                    }
+                });
+            }
+        }.start();
+    }
+
+    private void askToClean(final Cleaner.Found f) {
+        sayCleaner(cleanerHint());
+        String what = "• " + Words.of(f.whole ? "Temporary files: " : "Temporary files of Bluetooth+: ") + size(f.bytes);
+        if (f.whole) {
+            if (f.others > 0) what += "\n• " + Words.of("Temporary files inside other apps: up to ") + size(f.others);
+            what += "\n• " + Words.of("Apps in the background are closed. An app that plays music or guides you should go on.");
+        }
+        what += "\n\n" + Words.of("Settings, songs, videos and sign-ins stay.");
+        new AlertDialog.Builder(this).setTitle(Words.of(f.whole ? "Clean the full unit?" : "Clean Bluetooth+?")).setMessage(what)
+                .setNegativeButton(Words.of("Cancel"), null)
+                .setPositiveButton(Words.of("Clean now"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) { clean(f); }
+                }).show();
+    }
+
+    private void clean(final Cleaner.Found f) {
+        if (cleaning) return;
+        cleaning = true;
+        sayCleaner(Words.of("Cleaning…"));
+        final android.content.Context app = getApplicationContext();
+        new Thread("cleaner") {
+            @Override
+            public void run() {
+                String said;
+                try {
+                    Cleaner.Result r = Cleaner.clean(app, f);
+                    said = Words.of("Done. Storage freed: ") + size(r.freed) + "\n" + Words.of("Free memory: ") + size(r.memoryAfter)
+                            + Words.of(", before: ") + size(r.memoryBefore);
+                } catch (RuntimeException e) {
+                    UsbLog.add("cleaner: FAILED, " + e.getClass().getSimpleName());
+                    said = Words.of("The cleaner couldn't finish.");
+                }
+                final String result = said;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        cleaning = false;
+                        sayCleaner(result);
+                    }
+                });
+            }
+        }.start();
     }
 
     private void saveReport(final View button, final TextView note) {
