@@ -49,8 +49,16 @@ final class BtLink {
     private static final long COMMAND_GAP_MS = 60;
     private static final long SWITCH_TIMEOUT_MS = 2500, SWITCH_DONE_MS = 1200;
     private static final long YIELD_AFTER_MS = 1500, YIELD_MS = 1200;
+    /** By hand: how long to wait for the answer about a call, and how long the line stays let go. */
+    private static final long CLEAR_ASK_MS = 1200, CLEAR_MS = 4500;
     /** When to ask how a call stands after a key, in case the module's own word is late or lost. */
     private static final long[] ASK_AGAIN_MS = {3000, 6000, 12000};
+    /** The unit often says nothing when a call ends, but it answers at once when asked. */
+    private static final long[] ASK_ENDED_MS = {700, 1500, 3000, 6000, 12000};
+    /** How often to ask while a call shows, and how soon after a sign that it may be over. */
+    private static final long CALL_CHECK_MS = 5000, CALL_SIGN_MS = 500, CALL_SIGN_GAP_MS = 2000;
+    /** A second press within this time doesn't end the call twice. */
+    private static final long END_AGAIN_MS = 3000;
     private static final long GIVE_UP_MS = 20000, REOPEN_MS = 3000;
     /** Lists come as one reply for each line, so the screen follows them in steps. */
     private static final long LIST_STEP_MS = 250;
@@ -478,6 +486,11 @@ final class BtLink {
     }
 
     void hangUp() {
+        if (asked == HANG_UP && SystemClock.elapsedRealtime() - askedAt < END_AGAIN_MS) {
+            // The first press is on its way. Asking tells whether it worked.
+            urgent(command(CALL, ASK_ALL));
+            return;
+        }
         urgent(command(CALL, call == INCOMING ? DECLINE : HANG_UP));
         if (call == NO_CALL && asked == DIAL) {
             stopped = dialed.number;
@@ -499,7 +512,7 @@ final class BtLink {
         callStep(key == DIAL ? "dial pressed" : key == ANSWER ? "answer pressed" : "end pressed");
         main.removeCallbacks(yieldLine);
         main.removeCallbacks(askAgain);
-        main.postDelayed(askAgain, ASK_AGAIN_MS[0]);
+        main.postDelayed(askAgain, (key == HANG_UP ? ASK_ENDED_MS : ASK_AGAIN_MS)[0]);
         changed();
         if (demo()) return;
         // Runs once the main thread has drawn the change and is free again.
@@ -528,10 +541,44 @@ final class BtLink {
             }
             send(CALL, ASK_ALL);
             long next = GIVE_UP_MS;
-            for (int i = ASK_AGAIN_MS.length - 1; i >= 0; i--) if (ASK_AGAIN_MS[i] > since) next = ASK_AGAIN_MS[i];
+            long[] times = asked == HANG_UP ? ASK_ENDED_MS : ASK_AGAIN_MS;
+            for (int i = times.length - 1; i >= 0; i--) if (times[i] > since) next = times[i];
             main.postDelayed(this, next - since);
         }
     };
+
+    private long signAt;
+    /** True from the first sign of a call until the original app got the chance to hear its end. */
+    private boolean barMayShow;
+
+    /** Asks whether the call that shows is still there. */
+    private final Runnable checkCall = new Runnable() {
+        @Override
+        public void run() {
+            if (call == NO_CALL && !barMayShow || !connected || demo()) return;
+            send(CALL, ASK_ALL);
+            main.postDelayed(this, CALL_CHECK_MS);
+        }
+    };
+
+    /** The unit said something that fits the end of a call, such as music that plays again. */
+    private void maybeOver(String sign) {
+        long now = SystemClock.elapsedRealtime();
+        if (call == NO_CALL && !barMayShow || demo() || signAt != 0 && now - signAt < CALL_SIGN_GAP_MS) return;
+        signAt = now;
+        callStep("may be over, " + sign);
+        main.removeCallbacks(checkCall);
+        main.postDelayed(checkCall, CALL_SIGN_MS);
+    }
+
+    /** The unit said something that fits a call that this app wasn't told about. */
+    private void maybeBegun(String sign) {
+        if (call != NO_CALL || barMayShow || !yields()) return;
+        barMayShow = true;
+        callStep("may have begun, " + sign);
+        main.removeCallbacks(checkCall);
+        main.postDelayed(checkCall, CALL_SIGN_MS);
+    }
 
     /** For the log: what happened, and how long after the last call key. */
     private void callStep(String what) {
@@ -730,6 +777,8 @@ final class BtLink {
                 break;
             case LINK:
                 setConnected(m.arg1 >= 3 && m.arg1 <= 6);
+                if (m.arg1 == 3) maybeOver("only connected");
+                else if (connected && m.arg1 > 3) maybeBegun("link " + m.arg1);
                 break;
             case PHONE:
                 if (m.arg1 == 0) {
@@ -793,6 +842,8 @@ final class BtLink {
                 break;
             case ROUTE:
                 if (alone) send(CALL_ROUTE, m.arg1);
+                if (m.arg1 == 0) maybeOver("no call sound");
+                else maybeBegun("call sound");
                 break;
             case RING:
                 if (alone && m.arg1 != 0) send(CALL_ROUTE, 2);
@@ -808,6 +859,7 @@ final class BtLink {
                 positionMs = positionMs();
                 positionAt = SystemClock.elapsedRealtime();
                 playing = m.arg1 != 0;
+                if (playing) maybeOver("music plays");
                 break;
             case SONG:
                 setSong(first, second);
@@ -865,9 +917,19 @@ final class BtLink {
             if (same && SystemClock.elapsedRealtime() - stoppedAt < GIVE_UP_MS) urgent(command(CALL, HANG_UP));
             stopped = null;
         }
+        if (state != NO_CALL) {
+            barMayShow = true;
+        } else if (call == NO_CALL && barMayShow) {
+            // The call came and went without a word to this app.
+            main.removeCallbacks(checkCall);
+            main.removeCallbacks(yieldLine);
+            main.postDelayed(yieldLine, YIELD_AFTER_MS);
+        }
         if (state == call) return;
         call = state;
         if (state == ACTIVE) callSince = SystemClock.elapsedRealtime();
+        main.removeCallbacks(checkCall);
+        if (state != NO_CALL) main.postDelayed(checkCall, CALL_CHECK_MS);
         if (state == NO_CALL) {
             caller = secondCaller = null;
             // While the line is let go, a part of the list would be lost.
@@ -888,45 +950,92 @@ final class BtLink {
         @Override
         public void run() {
             if (inCall() || !yields()) return;
+            barMayShow = false;
             send(CALL, ASK_ALL);
-            queue(new Runnable() {
-                @Override
-                public void run() {
-                    if (!urgent.isEmpty()) return;
-                    channel.close();
-                    pause();
-                    String problem = channel.open(replies);
-                    if (problem != null) {
-                        pause();
-                        problem = channel.open(replies);
-                    }
-                    final String result = problem;
-                    UsbLog.add(result == null ? "line released after the call and opened again" : "line not opened again: " + result);
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            open = result == null;
-                            error = result;
-                            if (open) {
-                                // Something may have happened meanwhile.
-                                send(ASK_LINK);
-                                send(CALL, ASK_ALL);
-                                if (connected) send(RECENT, ASK_ALL);
-                            } else {
-                                main.postDelayed(reopen, REOPEN_MS);
-                            }
-                            changed();
-                        }
-                    });
-                }
-            });
-        }
-
-        /** Ends early when a call key is pressed. */
-        private void pause() {
-            for (long left = YIELD_MS; left > 0 && urgent.isEmpty(); left -= 50) SystemClock.sleep(50);
+            letGo(YIELD_MS, null);
         }
     };
+
+    /** Lets go of the line, asks how the call stands where only the original app hears it, and takes it back. */
+    private void letGo(final long quietMs, final Runnable after) {
+        queue(new Runnable() {
+            @Override
+            public void run() {
+                String problem = null;
+                if (urgent.isEmpty()) {
+                    channel.close();
+                    pause(quietMs / 3);
+                    String unheard = urgent.isEmpty() ? TopwayChannel.askUnheard(ASK_LINK, CALL, ASK_ALL) : "skipped";
+                    pause(quietMs - quietMs / 3);
+                    problem = channel.open(replies);
+                    if (problem != null) {
+                        pause(YIELD_MS);
+                        problem = channel.open(replies);
+                    }
+                    UsbLog.add("call bar: line let go for " + quietMs + " ms, questions "
+                            + (unheard == null ? "sent" : unheard)
+                            + (problem == null ? ", line open again" : ", line not opened again: " + problem));
+                }
+                final String result = problem;
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        open = result == null;
+                        error = result;
+                        if (open) {
+                            // Something may have happened meanwhile.
+                            send(ASK_LINK);
+                            send(CALL, ASK_ALL);
+                            if (connected) send(RECENT, ASK_ALL);
+                        } else {
+                            main.postDelayed(reopen, REOPEN_MS);
+                        }
+                        changed();
+                        if (after != null) after.run();
+                    }
+                });
+            }
+
+            /** Ends early when a call key is pressed. */
+            private void pause(long ms) {
+                for (long left = ms; left > 0 && urgent.isEmpty(); left -= 50) SystemClock.sleep(50);
+            }
+        });
+    }
+
+    /** Tells how clearing the original app's call bar went. */
+    interface BarTeller { void tell(String words, boolean over); }
+
+    /** By hand: never touches a call, so it first asks whether there is one. */
+    void clearCallBar(final BarTeller teller) {
+        if (!yields()) {
+            teller.tell(Words.of(open ? "The original app is off here, so it has no call bar." : "The unit's Bluetooth isn't open."), true);
+            return;
+        }
+        UsbLog.add("call bar: clear pressed, call " + call);
+        teller.tell(Words.of("Removing the bar…"), false);
+        send(CALL, ASK_ALL);
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (inCall()) {
+                    teller.tell(Words.of("A call is going on. End it first."), true);
+                    return;
+                }
+                if (!yields()) {
+                    teller.tell(Words.of("The unit's Bluetooth isn't open."), true);
+                    return;
+                }
+                main.removeCallbacks(yieldLine);
+                letGo(CLEAR_MS, new Runnable() {
+                    @Override
+                    public void run() {
+                        teller.tell(Words.of("Done. If the bar is still there, turn Bluetooth off on the phone for 10 seconds."), true);
+                    }
+                });
+            }
+        }, CLEAR_ASK_MS);
+    }
 
     private final Runnable reopen = new Runnable() {
         @Override
@@ -1008,10 +1117,16 @@ final class BtLink {
             send(ASK_PHONE, 1);
             send(ASK_PHONE, 3);
         } else {
+            if (barMayShow) {
+                // The phone went away during a call, which ends it too.
+                main.removeCallbacks(yieldLine);
+                main.postDelayed(yieldLine, YIELD_AFTER_MS);
+            }
             call = NO_CALL;
             asked = NOTHING;
             stopped = null;
             main.removeCallbacks(askAgain);
+            main.removeCallbacks(checkCall);
             caller = secondCaller = null;
             contacts.clear();
             recentCalls.clear();

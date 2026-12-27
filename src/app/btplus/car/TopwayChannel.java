@@ -85,6 +85,33 @@ final class TopwayChannel implements Channel {
         }
     }
 
+    /**
+     * Asks about the link and the call while this app's own line is closed, on a line that
+     * nothing here reads. The answers are then left for the original app.
+     */
+    static String askUnheard(int link, int call, int number) {
+        TopwayChannel quiet = new TopwayChannel();
+        try {
+            Class<?> type = Class.forName(CLASS_NAME);
+            Object u = type.getConstructor(int.class).newInstance(BLUETOOTH_CHANNEL);
+            Object result;
+            try {
+                result = type.getMethod("open", short[].class, int.class).invoke(u, EVENTS, BAUD);
+            } catch (NoSuchMethodException older) {
+                result = type.getMethod("open", short[].class).invoke(u, (Object) EVENTS);
+            }
+            if (result instanceof Integer && (Integer) result != 0) return "open returned " + result;
+            quiet.util = u;
+            String problem = quiet.send(link);
+            if (problem == null) problem = quiet.send(call, number);
+            quiet.util = null;
+            type.getMethod("close").invoke(u);
+            return problem;
+        } catch (Throwable t) {
+            return reason(t);
+        }
+    }
+
     @Override
     public String send(int command, int... numbers) {
         Class<?>[] types = new Class<?>[numbers.length + 1];

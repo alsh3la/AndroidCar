@@ -1187,6 +1187,21 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         check.addView(action(Words.of("Open original app"), openFactoryApp), look.at(WRAP, look.px(64), 0, 0, 0));
         page.addView(check, look.wide(10));
 
+        final TextView barNote = note("Use this when the original app's call bar stays on the screen after a call. It doesn't end calls.");
+        page.addView(look.setting(Words.of("Stuck call bar"), barNote, action(Words.of("Remove bar"), new View.OnClickListener() {
+            @Override
+            public void onClick(final View v) {
+                v.setEnabled(false);
+                bt.clearCallBar(new BtLink.BarTeller() {
+                    @Override
+                    public void tell(String words, boolean over) {
+                        barNote.setText(words);
+                        if (over) v.setEnabled(true);
+                    }
+                });
+            }
+        })), look.wide(14));
+
         final TextView seekNote = look.text(BtSeek.state(this), 20, Look.SOFT, false);
         page.addView(look.setting(Words.of("Move Bluetooth songs"), seekNote, action(Words.of("Try"), new View.OnClickListener() {
             @Override

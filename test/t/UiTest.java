@@ -55,6 +55,29 @@ public class UiTest {
     ((org.robolectric.shadows.ShadowPackageManager)org.robolectric.shadow.api.Shadow.extract(org.robolectric.RuntimeEnvironment.getApplication().getPackageManager())).installPackage(p); }
   File stick() throws Exception { File usb=org.robolectric.shadows.ShadowEnvironment.addExternalDir("usb0"); File[] all=a.getExternalFilesDirs(null); File mine=all[all.length-1]; org.robolectric.shadows.ShadowEnvironment.setExternalStorageRemovable(mine,true); org.robolectric.shadows.ShadowEnvironment.setExternalStorageState(mine,"mounted"); return mine; }
   boolean has(String s){ return dump(a.findViewById(android.R.id.content)).contains(s); }
+  int asked() { return Collections.frequency(new ArrayList<>(TWUtil.sent),"10,255"); }
+  /** The two calls of a real log: the unit never said by itself that they were over. */
+  @Test public void callEnd() throws Exception { original(true); launch(); phone();
+    // Dialed, then ended: it is asked soon after, and that answer closes the call.
+    dial(inside(a,"bt"),"+97330001001"); pass(400); for(int[] x:new int[][]{{35,256},{9,4},{11,3},{13,1},{11,4}}) TWUtil.reply(x[0],x[1],0,null,null); pass(200); assertTrue(has("Calling")); TWUtil.sent.clear();
+    for(int i=0;i<2;i++) { call2(inside(a,"bt"),"hangUp",new Class[]{}); pass(100); Thread.sleep(200); } assertEquals("ended once",1,Collections.frequency(new ArrayList<>(TWUtil.sent),"10,0")); pass(2000); assertTrue(TWUtil.sent.toString(),asked()>=1); TWUtil.reply(11,0,0,null,null); pass(200); assertFalse(has("Ending the call")); assertFalse(has("Calling")); wait8();
+    // Begun outside the app and ended on the phone: the music that plays again is the only sign.
+    for(int[] x:new int[][]{{47,0},{11,2},{13,1},{9,6}}) TWUtil.reply(x[0],x[1],0,null,null); pass(200); assertNotNull(find(a.findViewById(android.R.id.content),"Hang up")); TWUtil.sent.clear(); TWUtil.reply(769,8,0,null,null); TWUtil.reply(21,1,0,null,null); pass(900); pass(300); assertEquals(1,asked()); TWUtil.reply(11,0,0,null,null); pass(200); assertNull(find(a.findViewById(android.R.id.content),"Hang up")); wait8();
+    // No sign at all: asked now and then while a call shows, and never without one.
+    long from=android.os.SystemClock.uptimeMillis(); r(11,2,0,null,null); TWUtil.sent.clear(); tick(21); int n=asked(); long passed=(android.os.SystemClock.uptimeMillis()-from)/1000; System.out.println("QUIET "+n+" in "+passed+" s"); assertTrue("asked "+n+" times in "+passed+" s",n>=3&&n<=passed/5); r(11,0,0,null,null); wait8(); TWUtil.sent.clear(); tick(40); assertEquals(0,asked()); }
+  /** The original app's bar: after a call and by hand, the question goes out while our own line is closed. */
+  @Test public void callBar() throws Exception { original(true); launch(); phone(); tick(8);
+    r(11,2,0,null,null); TWUtil.sent.clear(); r(11,0,0,null,null); for(int i=0;i<8;i++){ tick(1); Thread.sleep(400); } settle(); unheard(1);
+    tap("Setup"); tap("Bluetooth"); shot("420-call-bar"); TWUtil.sent.clear(); tap("Remove bar"); for(int i=0;i<16;i++){ tick(1); Thread.sleep(400); } settle(); unheard(1); assertTrue(has("Done. If the bar")); assertFalse(TWUtil.sent.toString(),TWUtil.sent.contains("10,0"));
+    TWUtil.sent.clear(); ((View)find(a.findViewById(android.R.id.content),"Remove bar")).performClick(); TWUtil.reply(11,2,0,null,null); for(int i=0;i<4;i++) tick(1); assertFalse("a real call keeps its line",TWUtil.sent.contains("closed")); assertFalse(TWUtil.sent.contains("10,0")); assertTrue(has("A call is going on")||has("End it first")||has("Hang up")); r(11,0,0,null,null); }
+  void wait8() throws Exception { for(int i=0;i<8;i++){ tick(1); Thread.sleep(400); } settle(); }
+  /** Calls that this app was never told about, and a phone that goes away during a call, as in a real log. */
+  @Test public void callUnseen() throws Exception { original(true); launch(); phone(); tick(8);
+    TWUtil.sent.clear(); r(13,1,0,null,null); r(9,6,0,null,null); tick(2); assertTrue("asks",TWUtil.sent.contains("10,255")); r(11,0,0,null,null); wait8(); unheard(1);
+    TWUtil.sent.clear(); tick(20); assertFalse("quiet afterwards",TWUtil.sent.contains("10,255")||TWUtil.sent.contains("closed"));
+    r(11,2,0,null,null); TWUtil.sent.clear(); r(9,1,0,null,null); wait8(); unheard(1); }
+  /** closed, a new line, the question, closed, and our line again. */
+  void unheard(int times) { List<String> s=new ArrayList<>(TWUtil.sent); int n=0; for(int i=0;i+5<s.size();i++) if(s.get(i).equals("closed")&&s.get(i+1).startsWith("ch")&&s.get(i+2).equals("8")&&s.get(i+3).equals("10,255")&&s.get(i+4).equals("closed")&&s.get(i+5).startsWith("ch")) n++; assertEquals(s.toString(),times,n); }
   @Test public void calls() throws Exception { original(true); launch(); phone(); assertTrue(TWUtil.sent.toString(),TWUtil.sent.containsAll(Arrays.asList("22,255","22,127","26,255"))); r(769,8,0,null,null);
     for(int i=0;i<40;i++) TWUtil.reply(24,i,0,"+9733000"+(1000+i),i==3?"محمد":"Person "+(char)('A'+(39-i)%26)+i); TWUtil.reply(24,1<<24,0,"+97311112222","Sim friend"); r(24,40,0,"+97355556666",null);
     r(27,(3<<24),0,"+97333334444","Mum"); r(27,(1<<24)|1,0,"+97399998888",null); r(27,2,0,"+97311112222","Work");
@@ -63,8 +86,8 @@ public class UiTest {
     tap("Contacts"); shot("21-contacts"); TWUtil.sent.clear(); tap("Copy from phone"); assertEquals(Arrays.asList("22,1"),TWUtil.sent); r(23,1,0,null,null); assertTrue(has("Copying")); r(23,0,0,null,null); assertTrue(has("Copy from phone"));
     EditText e=(EditText)edit(a.findViewById(android.R.id.content)); e.setText("محم"); settle(); shot("22-search"); TWUtil.sent.clear(); tap("Call محمد"); assertEquals(Arrays.asList("10,3,0,+97330001003"),callSent()); assertTrue(has("محمد")); r(11,3,0,"+97330001003",null); r(11,0,0,null,null);
     tap("Music"); TWUtil.sent.clear(); r(11,1,0,"+97333334444","Mum"); shot("23-incoming"); assertTrue(has("Incoming call")); tap("Answer"); assertEquals(Arrays.asList("10,1"),callSent()); assertTrue(has("Answering"));
-    r(11,2,0,"+97333334444","Mum"); shot("24-active"); TWUtil.sent.clear(); tap("Key 5"); tap("Mute"); tap("Car / phone sound"); assertEquals(Arrays.asList("10,4,53","25","12"),TWUtil.sent);
-    r(59,3,0,"+97312341234","Garage"); shot("25-second"); TWUtil.sent.clear(); tap("Decline the second call"); tap("Switch to the second call"); assertEquals(Arrays.asList("58,0","58,1"),TWUtil.sent);
+    r(11,2,0,"+97333334444","Mum"); shot("24-active"); TWUtil.sent.clear(); tap("Key 5"); tap("Mute"); tap("Car / phone sound"); assertEquals(Arrays.asList("10,4,53","25","12"),callSent());
+    r(59,3,0,"+97312341234","Garage"); shot("25-second"); TWUtil.sent.clear(); tap("Decline the second call"); tap("Switch to the second call"); assertEquals(Arrays.asList("58,0","58,1"),callSent());
     phonesPage(); r(71,1000,2000,null,null); assertTrue(has("Your phones")); tap("Calls"); TWUtil.sent.clear(); tap("Hang up"); assertEquals(Arrays.asList("10,0"),callSent()); assertTrue(has("Ending the call")); r(11,0,0,null,null); assertTrue(has("Enter a number"));
     tap("Music"); r(11,1,0,null,null); assertTrue(has("Unknown caller")); TWUtil.sent.clear(); tap("Decline"); assertEquals(Arrays.asList("10,2"),callSent()); r(11,0,0,null,null); assertNotNull(find(a.findViewById(android.R.id.content),"Next song"));
     assertFalse(TWUtil.sent.toString().contains("1283")); }
@@ -79,7 +102,7 @@ public class UiTest {
     org.robolectric.android.controller.ServiceController<? extends android.app.Service> sc=Robolectric.buildService((Class<? extends android.app.Service>)Class.forName("app.btplus.car.CallService"),s).create().startCommand(0,1); settle(); phone();
     TWUtil.sent.clear(); r(769,8,0,null,null); assertEquals(Arrays.asList("20,0","46,1"),TWUtil.sent); TWUtil.sent.clear(); r(55,0,0,"Song","Me-#Al"); assertEquals(Arrays.asList("40704,8,0,Song","1296,19,b8","1296,3,b12","1296,35,b8"),TWUtil.sent);
     TWUtil.sent.clear(); r(40456,3,0,null,null); r(40456,0,3,"+97312",null); assertEquals(Arrays.asList("20,2","10,3,0,+97312"),TWUtil.sent);
-    c.pause().stop(); TWUtil.sent.clear(); r(13,2,0,null,null); r(47,1,0,null,null); r(11,1,0,"+97333334444","Mum"); assertEquals(Arrays.asList("770,2","770,2","1283,1"),TWUtil.sent);
+    c.pause().stop(); TWUtil.sent.clear(); r(13,2,0,null,null); r(47,1,0,null,null); r(11,1,0,"+97333334444","Mum"); assertEquals(Arrays.asList("770,2","770,2","1283,1"),callSent());
     android.app.Application app=org.robolectric.RuntimeEnvironment.getApplication(); org.robolectric.shadows.ShadowWindowManagerImpl w=org.robolectric.shadow.api.Shadow.extract(sc.get().getSystemService("window")); int base=w.getViews().size()-1; assertEquals(base+1,w.getViews().size()); View card=w.getViews().get(base); snap(card,"28-window"); TWUtil.sent.clear(); find(card,"Answer").performClick(); settle(); r(513,1,24,null,null); assertEquals(Arrays.asList("10,1","10,1"),callSent()); TWUtil.sent.clear();
     r(11,2,0,null,null); assertEquals(base+1,w.getViews().size()); card=w.getViews().get(base); snap(card,"29-window"); assertNull(find(card,"Answer")); assertEquals(Arrays.asList("1283,3"),callSent()); find(card,"Hang up").performClick(); settle(); r(11,0,0,null,null); assertEquals(base,w.getViews().size());
     r(11,1,0,null,null); assertEquals(base+1,w.getViews().size()); c.start().resume(); settle(); assertEquals(base,w.getViews().size()); assertTrue(has("Unknown caller")); r(11,0,0,null,null); r(769,0,0,null,null); assertTrue(TWUtil.sent.contains("20,1")&&TWUtil.sent.contains("46,0")); tap("Setup"); shot("30-alone-setup"); assertTrue(has("off, Bluetooth+ does its work")); sc.destroy(); }
@@ -651,7 +674,7 @@ public class UiTest {
   /** The error of the real unit, which comes before the first picture. The test's player had already moved on. */
   void broken() throws Exception { Object c=clip(); java.lang.reflect.Field f=c.getClass().getDeclaredField("moved"); f.setAccessible(true); f.set(c,false); ((android.media.MediaPlayer.OnErrorListener)c).onError((android.media.MediaPlayer)inside(c,"player"),1,0); settle(); }
   @Test public void callOver() throws Exception { original(true); launch(); phone(); r(55,0,0,"Tamally Maak","Amr Diab-#X"); r(11,2,0,"+97330001001","Person 1"); TWUtil.sent.clear(); r(11,0,0,null,null); tick(3); Thread.sleep(1600); tick(3);
-    java.util.List<String> s=new java.util.ArrayList<>(TWUtil.sent); int ask=s.indexOf("10,255"),shut=s.indexOf("closed"),again=s.lastIndexOf("ch8"); assertTrue(s.toString(),ask>=0&&ask<shut&&shut<again&&s.lastIndexOf("10,255")>again); assertEquals(1,java.util.Collections.frequency(s,"closed"));
+    java.util.List<String> s=new java.util.ArrayList<>(TWUtil.sent); int ask=s.indexOf("10,255"),shut=s.indexOf("closed"),again=s.lastIndexOf("ch8"); assertTrue(s.toString(),ask>=0&&ask<shut&&shut<again&&s.lastIndexOf("10,255")>again); assertEquals("our line, and the one that only asks",2,java.util.Collections.frequency(s,"closed"));
     r(11,1,0,"+97330001001","Person 1"); shot("208-call-again"); assertNotNull("still hears calls",find(a.findViewById(android.R.id.content),"Answer")); TWUtil.sent.clear(); TWUtil.reply(11,0,0,null,null); TWUtil.reply(11,1,0,"+97330001001","Person 1"); tick(4); assertFalse(TWUtil.sent.contains("closed")); shot("207-second-call"); }
   Object film() throws Exception { return inside(a,"video"); }
   /** The picture of the film gets its place on the screen, and the player its file. */

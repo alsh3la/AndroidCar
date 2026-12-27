@@ -1,4 +1,4 @@
-410
-0.41
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.41.apk
-Experimental: presets from GitHub. See idle videos, wallpapers, icon packs and apps with pictures in Setup > Look > Presets, and add them with one tap.
+420
+0.42
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.42.apk
+Experimental: the original app's call bar goes away by itself after a call, and Setup > Bluetooth has a button for a bar that stays.
