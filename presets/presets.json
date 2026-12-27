@@ -1,20 +1,20 @@
 {
   "items": [
     {
-      "id": "sample-stars",
-      "type": "idle",
-      "name": "Sample: Night stars",
-      "about": "A short video that repeats without a cut.",
-      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars-preview.jpg",
-      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars.mp4"
+      "id": "preset1",
+      "type": "wallpaper",
+      "name": "Preset1",
+      "about": "W1",
+      "preview": "https://github.com/alsh3la/Grim/blob/main/CAR%20PRESET/Porsche%20Night%20Japan%20Cinematic%208k.jpg?raw=true",
+      "url": "https://github.com/alsh3la/Grim/blob/main/CAR%20PRESET/Porsche%20Night%20Japan%20Cinematic%208k.jpg?raw=true"
     },
     {
       "id": "sample-dusk",
       "type": "wallpaper",
       "name": "Sample: Dusk",
       "about": "A wallpaper with warm colors.",
-      "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk-preview.jpg",
-      "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk.jpg"
+      "preview": "https://github.com/alsh3la/Grim/blob/main/CAR%20PRESET/japan-mount-fuji-river-scenery-4k-wallpaper-uhdpaper.com-531@5@n.jpg?raw=true",
+      "url": "https://github.com/alsh3la/Grim/blob/main/CAR%20PRESET/japan-mount-fuji-river-scenery-4k-wallpaper-uhdpaper.com-531@5@n.jpg?raw=true"
     },
     {
       "id": "sample-night",
@@ -39,6 +39,22 @@
       "about": "A tiny app that only says that it works.",
       "preview": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app-preview.jpg",
       "url": "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app.apk"
+    },
+    {
+      "id": "nuvio",
+      "type": "app",
+      "name": "Nuvio",
+      "about": "",
+      "preview": "https://play-lh.googleusercontent.com/hae5SIdkvlE-BRF3M3x0vHhKYuGY8wKjeVv575hYYu9rECVehlLCc7E0gqVvqmlgTUCW-eTXBFFlgyOinz2H-2w",
+      "url": "https://github.com/NuvioMedia/NuvioMobile/releases/download/1.0.1/androidApp-full-x86_64-release.apk"
+    },
+    {
+      "id": "new-item",
+      "type": "app",
+      "name": "SmartTube",
+      "about": "SmartTube \" YouTube Client\"",
+      "preview": "https://smarttubeapp.github.io/images/screens/smartyoutubetv_screenshot_01.jpg",
+      "url": "https://github.com/yuliskov/SmartTube/releases/download/33.05/SmartTube_beta_33.05_universal.apk"
     }
   ]
 }
