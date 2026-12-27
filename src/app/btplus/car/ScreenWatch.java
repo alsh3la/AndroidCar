@@ -42,14 +42,15 @@ final class ScreenWatch extends Thread {
     public void run() {
         while (!ended) {
             answered = false;
-            long from = now(), next = STUCK_MS;
+            long from = now(), next = STUCK_MS, worked = worked(), cleaned = cleaned();
             main.post(sign);
             while (!answered && !ended) {
                 rest(50);
                 long since = now() - from;
                 if (answered || ended || since < next) continue;
                 next = since + AGAIN_MS;
-                UsbLog.add("screen stuck for " + since + " ms at" + place());
+                UsbLog.add("screen stuck for " + since + " ms, own work " + (worked() - worked) + " ms, memory cleaning "
+                        + (cleaned() - cleaned) + " ms, unit load " + load() + ", at" + place());
             }
             long took = now() - from;
             if (answered && took >= STUCK_MS) UsbLog.add("screen back after " + took + " ms");
@@ -59,6 +60,51 @@ final class ScreenWatch extends Thread {
 
     /** Stands still while the unit sleeps, so a sleep is not taken for a freeze. */
     private static long now() { return System.nanoTime() / 1000000; }
+
+    /**
+     * How long the main thread itself was at work. Much less than the freeze means that it waited,
+     * for a slow stick or because the rest of the unit was busy.
+     */
+    private static long worked() {
+        String s = line("/proc/self/task/" + android.os.Process.myPid() + "/stat");
+        // The name of the thread, in brackets, can have spaces in it.
+        String[] parts = s.substring(s.lastIndexOf(')') + 1).trim().split(" ");
+        try {
+            return parts.length < 13 ? 0 : (Long.parseLong(parts[11]) + Long.parseLong(parts[12])) * 10;
+        } catch (NumberFormatException other) {
+            return 0;
+        }
+    }
+
+    /** How long the app was stopped to free memory. */
+    private static long cleaned() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return 0;
+        try {
+            return Long.parseLong(android.os.Debug.getRuntimeStat("art.gc.blocking-gc-time"));
+        } catch (RuntimeException unknown) {
+            return 0;
+        }
+    }
+
+    /** How many tasks of the whole unit wanted to run in the last minute. */
+    private static String load() {
+        String s = line("/proc/loadavg");
+        return s.isEmpty() ? "unknown" : s.split(" ")[0];
+    }
+
+    private static String line(String file) {
+        try {
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(file));
+            try {
+                String s = in.readLine();
+                return s == null ? "" : s;
+            } finally {
+                in.close();
+            }
+        } catch (java.io.IOException refused) {
+            return "";
+        }
+    }
 
     private void rest(long ms) {
         try {

@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -13,6 +15,7 @@ import android.view.TextureView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -47,6 +50,13 @@ final class IdleScreen {
     /** The place of the video that shows, or of the last one. */
     private int at = -1;
     private int failed;
+    /** Videos that this unit could not open, until the app starts again or "Show now" is pressed. */
+    private static final Set<String> SKIPPED = new HashSet<String>();
+    /** The name of a video that was just found to be unplayable, to tell when the videos close. */
+    private String tell;
+    /** Runs when the videos opened or closed. */
+    Runnable changed;
+    private boolean looking;
     private float downX;
 
     IdleScreen(Context c, FrameLayout screen) {
@@ -65,7 +75,7 @@ final class IdleScreen {
         prefs(c).edit().putInt(which, values[(i + 1) % values.length]).apply();
     }
 
-    /** All videos on the stick, in order of name. */
+    /** All videos on the stick, in order of name. Not on the main thread. */
     static List<File> all(Context c) {
         List<File> all = new ArrayList<File>(Stick.files(c, Stick.VIDEOS, ".mp4", ".m4v"));
         for (File dir : CarServer.videoFolders(c)) {
@@ -83,11 +93,40 @@ final class IdleScreen {
     static void leaveOut(Context c, Set<String> names) { prefs(c).edit().putStringSet("idleLeftOut", new HashSet<String>(names)).apply(); }
 
     /** The videos to play. When every one was left out, all of them play. */
-    static List<File> chosen(Context c) {
-        List<File> all = all(c), some = new ArrayList<File>();
+    static List<File> chosen(Context c, List<File> all) {
+        List<File> some = new ArrayList<File>();
         Set<String> out = leftOut(c);
         for (File f : all) if (!out.contains(f.getName())) some.add(f);
         return some.isEmpty() ? all : some;
+    }
+
+    /** A changed file is another video, which gets its own try. */
+    private static String key(File f) { return f.getPath() + "|" + f.length() + "|" + f.lastModified(); }
+
+    private static Set<String> unplayable(Context c) { return new HashSet<String>(prefs(c).getStringSet("idleUnplayable", new HashSet<String>())); }
+
+    /** Names the videos that this unit can't play, or null. The log never gets a name. */
+    static String problem(Context c, List<File> videos) {
+        Set<String> bad = unplayable(c);
+        if (bad.isEmpty()) return null;
+        StringBuilder names = new StringBuilder();
+        for (File f : videos) if (bad.contains(key(f))) names.append(names.length() == 0 ? "" : ", ").append("\u2068").append(f.getName()).append("\u2069");
+        return names.length() == 0 ? null : cantPlay(names.toString());
+    }
+
+    private static String cantPlay(String names) {
+        return Words.of("This unit can't play ") + names + Words.of(". Send it again with Grim, which converts it.");
+    }
+
+    private void remember(File f, boolean bad) {
+        Set<String> all = unplayable(context);
+        if (bad ? all.add(key(f)) : all.remove(key(f))) prefs(context).edit().putStringSet("idleUnplayable", all).apply();
+    }
+
+    /** From a button: every video gets a new try. The call runs when there is none. */
+    void showNow(Runnable none) {
+        SKIPPED.clear();
+        look(true, none);
     }
 
     boolean showing() { return cover != null; }
@@ -127,13 +166,39 @@ final class IdleScreen {
             write();
             if (clip != null) clip.watch();
         } else if (minutes > 0 && SystemClock.elapsedRealtime() - touchedAt >= minutes * 60000L) {
-            show();
+            look(false, null);
         }
     }
 
-    void show() {
+    /** Looks for the videos in the background, because a slow stick takes seconds, and then shows them. */
+    private void look(final boolean asked, final Runnable none) {
+        if (looking || showing()) return;
+        looking = true;
+        final long from = touchedAt;
+        final Set<String> skipped = new HashSet<String>(SKIPPED);
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Thread("idle-videos") {
+            @Override
+            public void run() {
+                final List<File> found = new ArrayList<File>();
+                for (File f : chosen(context, all(context))) if (!skipped.contains(key(f))) found.add(f);
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        looking = false;
+                        // A touch meanwhile means that somebody is there.
+                        if (!screen.isAttachedToWindow() || BtLink.get().inCall() || !asked && touchedAt != from) return;
+                        if (found.isEmpty() && none != null) none.run();
+                        show(found);
+                    }
+                });
+            }
+        }.start();
+    }
+
+    private void show(List<File> found) {
         touchedAt = SystemClock.elapsedRealtime();
-        videos = chosen(context);
+        videos = found;
         if (videos.isEmpty() || showing()) return;
         failed = 0;
         Look look = new Look(context);
@@ -158,6 +223,7 @@ final class IdleScreen {
         write();
         UsbLog.add("idle video on, " + videos.size() + " videos");
         go(1);
+        if (changed != null) changed.run();
     }
 
     private void write() {
@@ -174,6 +240,9 @@ final class IdleScreen {
         dropHeld();
         screen.removeView(cover);
         cover = null;
+        if (tell != null) Toast.makeText(context, cantPlay(tell), Toast.LENGTH_LONG).show();
+        tell = null;
+        if (changed != null) changed.run();
     }
 
     /** Shows the next video, or with -1 the one before. After the last comes the first again. */
@@ -204,6 +273,23 @@ final class IdleScreen {
     private void fail(String why) {
         UsbLog.add("idle video failed: " + why);
         if (++failed >= videos.size()) hide();
+        else go(1);
+    }
+
+    /** The unit can't open this video, so the others go on without it. */
+    private void drop(File f, String why) {
+        // A stick that was pulled out says nothing about the video.
+        if (!f.canRead() || f.length() == 0) {
+            fail(why);
+            return;
+        }
+        UsbLog.add("idle video failed: " + why + ", left out");
+        SKIPPED.add(key(f));
+        remember(f, true);
+        tell = "\u2068" + f.getName() + "\u2069";
+        videos.remove(at);
+        at--;
+        if (videos.isEmpty()) hide();
         else go(1);
     }
 
@@ -258,6 +344,7 @@ final class IdleScreen {
             }
             still = now == last ? still + 1 : 0;
             if (now != last && last > 0) {
+                if (!moved) remember(file, false);
                 moved = true;
                 failed = 0;
             }
@@ -286,7 +373,7 @@ final class IdleScreen {
                 player.setVolume(0, 0);
                 player.prepareAsync();
             } catch (Exception unreadable) {
-                fail(unreadable.getClass().getSimpleName());
+                drop(file, unreadable.getClass().getSimpleName());
             }
         }
 
@@ -319,7 +406,10 @@ final class IdleScreen {
 
         @Override
         public boolean onError(MediaPlayer p, int what, int extra) {
-            if (p == player) fail(what + "," + extra);
+            if (p != player) return true;
+            // One that already played, or a media service that stopped, is not the video's fault.
+            if (moved || what == MediaPlayer.MEDIA_ERROR_SERVER_DIED) fail(what + "," + extra);
+            else drop(file, what + "," + extra);
             return true;
         }
 

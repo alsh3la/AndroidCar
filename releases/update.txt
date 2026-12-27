@@ -1,4 +1,4 @@
-37
-0.37
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.37.apk
-New: a report of each trip with distance, driving time and speed, an A/C test that listens to the car, and support for Bluetooth+ Remote on Android phones.
+38
+0.38
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.38.apk
+Setup opens without waiting for the USB stick. An idle video that the unit can't play is left out and named. The A/C test shows whether it hears the unit at all.

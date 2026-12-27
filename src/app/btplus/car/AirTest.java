@@ -22,6 +22,8 @@ final class AirTest {
     }
 
     private static final int CAR = 1281;
+    /** The unit's own power state and battery. They come without a CAN box, so they show that the line works. */
+    private static final int POWER = 514, BATTERY = 1292;
     private static final long QUIET_MS = 10000, TURN_MS = 25000;
     private static final String HANDLER = "BluetoothPlusCar";
     /** One change can be a door or the wheel. The knob is turned several times. */
@@ -37,7 +39,7 @@ final class AirTest {
     private final Map<String, Integer> turned = new HashMap<String, Integer>();
     private Object util;
     private boolean turning;
-    private int heard, lines;
+    private int heard, lines, own;
 
     private AirTest(Teller t) { teller = t; }
 
@@ -50,7 +52,12 @@ final class AirTest {
             return;
         }
         AirTest a = new AirTest(t);
-        String problem = a.open();
+        String problem = a.open((short) CAR, (short) POWER, (short) BATTERY);
+        if (problem != null) {
+            UsbLog.add("air test: only the car, " + problem);
+            a.close();
+            problem = a.open((short) CAR);
+        }
         if (problem != null) {
             UsbLog.add("air test: " + problem);
             a.close();
@@ -59,7 +66,7 @@ final class AirTest {
         }
         running = a;
         UsbLog.add("air test begins");
-        t.tell(Words.of("Step 1 of 2: don't touch anything for 10 seconds."), false);
+        t.tell(Words.of("Step 1 of 2: with the engine running, don't touch anything for 10 seconds."), false);
         a.clock.postDelayed(a.next, QUIET_MS);
     }
 
@@ -67,6 +74,7 @@ final class AirTest {
         @Override
         public void handleMessage(Message m) {
             // The unit reuses its array.
+            if (m.what == POWER || m.what == BATTERY) own++;
             if (m.what == CAR && m.obj instanceof byte[]) frame(m.arg1, ((byte[]) m.obj).clone());
         }
     };
@@ -123,18 +131,20 @@ final class AirTest {
             most = e.getValue();
             which = e.getKey().substring(0, e.getKey().indexOf('/'));
         }
-        UsbLog.add("air test ends: " + heard + " messages of " + frames.size() + " kinds, most changes " + most + (which == null ? "" : " in " + which));
-        teller.tell(heard == 0 ? Words.of("Nothing came from the car. This unit probably has no CAN box, or it is not connected.")
+        UsbLog.add("air test ends: " + heard + " messages of " + frames.size() + " kinds, most changes " + most + (which == null ? "" : " in " + which)
+                + ", " + own + " of the unit's own");
+        teller.tell(heard == 0 && own == 0 ? Words.of("Nothing came at all, so the test can't tell. Try again with the engine running.")
+                : heard == 0 ? Words.of("Nothing came from the car. This unit probably has no CAN box, or it is not connected.")
                 : most == 0 ? Words.of("The unit hears the car, but nothing changed with the A/C.")
                 : most < SURE ? Words.of("Something changed, but too little to be sure. Try again and turn the knob more often.")
                 : Words.of("The unit seems to hear the A/C: message ") + which + ". " + Words.of("The details are in the USB log."), true);
     }
 
-    private String open() {
+    private String open(short... kinds) {
         try {
             Class<?> type = Class.forName(TopwayChannel.CLASS_NAME);
             util = type.getConstructor().newInstance();
-            Object result = type.getMethod("open", short[].class).invoke(util, (Object) new short[]{CAR});
+            Object result = type.getMethod("open", short[].class).invoke(util, (Object) kinds);
             if (result instanceof Integer && (Integer) result != 0) return "open returned " + result;
             type.getMethod("addHandler", String.class, Handler.class).invoke(util, HANDLER, clock);
             type.getMethod("start").invoke(util);

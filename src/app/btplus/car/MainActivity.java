@@ -340,6 +340,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         screen = new FrameLayout(this);
         if (idle != null) idle.hide();
         idle = new IdleScreen(this, screen);
+        idle.changed = new Runnable() {
+            @Override
+            public void run() {
+                showBars();
+                // A video that failed is named in Setup.
+                if (page == SETUP && !idle.showing()) readStick();
+            }
+        };
         if (video != null) video.close();
         video = new VideoScreen(this, screen, new Runnable() {
             @Override
@@ -397,9 +405,10 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             prefs.edit().putInt("night", on ? 0 : 2).apply();
             showNight();
         } else if (id.equals(Apps.DO + "video")) {
-            idle.show();
-            showBars();
-            if (!idle.showing()) tell("Put MP4 files in the folder Bluetooth+/Videos on the USB stick.");
+            idle.showNow(new Runnable() {
+                @Override
+                public void run() { tell("Put MP4 files in the folder Bluetooth+/Videos on the USB stick."); }
+            });
         } else if (id.equals(Apps.DO + "watch")) {
             open(VIDEOS);
         } else if (id.equals(Apps.DO + "wifi")) {
@@ -931,7 +940,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         LinearLayout page = parts.add("Look", Signs.COVER);
 
         LinearLayout themes = look.row();
-        for (final Theme t : Theme.all(this)) {
+        readStick();
+        for (final Theme t : StickFacts.last == null ? Theme.own() : StickFacts.last.themes) {
             boolean on = t.name.equals(Theme.now(this).name);
             TextView b = look.text(Words.of(t.name), 20, t.accent, true);
             Look.center(b);
@@ -1231,6 +1241,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         }.start();
     }
 
+    /** Setup shows what it knew about the stick, and follows when that is different now. */
+    private void readStick() {
+        StickFacts.read(this, new Runnable() {
+            @Override
+            public void run() { if (page == SETUP && !isFinishing() && !idle.showing()) rebuildSetup(); }
+        });
+    }
+
     private void rebuildSetup() {
         setupAgain = true;
         build();
@@ -1424,12 +1442,14 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private void addIdleVideo(LinearLayout page) {
-        final int videos = IdleScreen.all(this).size();
-        TextView words = note(videos == 0 ? "Put MP4 files in the folder Bluetooth+/Videos on the USB stick."
+        final StickFacts stick = StickFacts.last;
+        final int videos = stick == null ? 0 : stick.videos.size();
+        TextView words = note(stick == null ? "Looking at the USB stick…" : videos == 0 ? "Put MP4 files in the folder Bluetooth+/Videos on the USB stick."
                 : "Plays the stick's videos, without sound, when the screen isn't touched. For when you're parked.");
         if (videos > 0) words.append(" (" + videos + ")");
         page.addView(look.setting(Words.of("Idle video"), words, idleButton(IdleScreen.WAIT, IdleScreen.MINUTES)), look.wide(0));
         if (videos == 0) return;
+        if (stick.videoProblem != null) page.addView(look.text(stick.videoProblem, 20, Look.TEXT, false), look.wide(8));
         LinearLayout first = look.row(), second = look.row(), third = look.row();
         first.addView(idleButton(IdleScreen.SWITCH, IdleScreen.SECONDS), look.at(WRAP, look.px(60), 0, 0, 12));
         first.addView(idleButton(IdleScreen.ORDER, IdleScreen.ORDERS), look.at(WRAP, look.px(60), 0, 0, 0));
@@ -1446,8 +1466,7 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         third.addView(action(Words.of("Show now"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                idle.show();
-                showBars();
+                idle.showNow(null);
             }
         }), look.at(WRAP, look.px(60), 0, 0, 0));
         page.addView(third, look.wide(12));
@@ -1480,11 +1499,11 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     }
 
     private String pickText() {
-        return Words.of("Videos: ") + IdleScreen.chosen(this).size() + " / " + IdleScreen.all(this).size();
+        return Words.of("Videos: ") + IdleScreen.chosen(this, StickFacts.last.videos).size() + " / " + StickFacts.last.videos.size();
     }
 
     private void chooseVideos(final TextView button) {
-        List<java.io.File> all = IdleScreen.all(this);
+        List<java.io.File> all = StickFacts.last.videos;
         final java.util.Set<String> out = IdleScreen.leftOut(this);
         final String[] names = new String[all.size()];
         boolean[] on = new boolean[names.length];
@@ -1597,8 +1616,19 @@ public final class MainActivity extends Activity implements BtLink.Listener,
 
     /** The sounds in their own folder on the stick first, then every song. */
     private void chooseStartSound() {
-        final java.util.List<java.io.File> files = new java.util.ArrayList<java.io.File>(
-                Stick.files(this, StartSound.FOLDER, ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg"));
+        new Thread("start-sounds") {
+            @Override
+            public void run() {
+                final List<java.io.File> found = Stick.files(MainActivity.this, StartSound.FOLDER, ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg");
+                clock.post(new Runnable() {
+                    @Override
+                    public void run() { if (!isFinishing()) chooseStartSound(found); }
+                });
+            }
+        }.start();
+    }
+
+    private void chooseStartSound(final List<java.io.File> files) {
         java.util.List<String> names = new java.util.ArrayList<String>();
         for (java.io.File f : files) names.add(new SongLibrary.Song(f).title);
         for (SongLibrary.Song s : library.songs()) {
@@ -1651,11 +1681,13 @@ public final class MainActivity extends Activity implements BtLink.Listener,
     // ---- The setup on the USB stick --------------------------------------------------------
 
     private void addBackup(LinearLayout page) {
-        final java.io.File there = Backup.find(this);
-        String state = !Backup.stickIsIn(this) ? Words.of("Put a USB stick in to save your setup on it.")
-                : there == null ? Words.of("Keeps looks, buttons, favorites, places and switches. Anyone with the stick can read them.")
+        final StickFacts stick = StickFacts.last;
+        final boolean in = stick != null && stick.stickIn;
+        final long savedAt = stick == null ? 0 : stick.savedAt;
+        String state = stick == null ? Words.of("Looking at the USB stick…") : !in ? Words.of("Put a USB stick in to save your setup on it.")
+                : savedAt == 0 ? Words.of("Keeps looks, buttons, favorites, places and switches. Anyone with the stick can read them.")
                 : Words.of("Last saved: ") + new java.text.SimpleDateFormat("d MMMM, H:mm", Words.arabic() ? new java.util.Locale("ar") : java.util.Locale.ENGLISH)
-                        .format(new java.util.Date(there.lastModified())) + (Backup.automatic(this) ? ". " + Words.of("Changes are saved by themselves.") : "");
+                        .format(new java.util.Date(savedAt)) + (Backup.automatic(this) ? ". " + Words.of("Changes are saved by themselves.") : "");
         TextView save = action(Words.of("Save now"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1680,8 +1712,8 @@ public final class MainActivity extends Activity implements BtLink.Listener,
                         }).show();
             }
         });
-        save.setVisibility(Backup.stickIsIn(this) ? View.VISIBLE : View.GONE);
-        back.setVisibility(there != null ? View.VISIBLE : View.GONE);
+        save.setVisibility(in ? View.VISIBLE : View.GONE);
+        back.setVisibility(savedAt != 0 ? View.VISIBLE : View.GONE);
         page.addView(look.setting(Words.of("Setup on the USB stick"), look.text(state, 20, Look.SOFT, false), back, save), look.wide(14));
     }
 

@@ -175,10 +175,15 @@ final class Theme {
         public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
-    /** The themes to choose from: the app's own, then those on the stick. */
-    static List<Theme> all(Context c) {
+    static List<Theme> own() {
         List<Theme> l = new ArrayList<Theme>();
         for (Theme t : OWN) l.add(t);
+        return l;
+    }
+
+    /** The themes to choose from: the app's own, then those on the stick. Not on the main thread. */
+    static List<Theme> all(Context c) {
+        List<Theme> l = own();
         for (File f : Stick.files(c, Stick.THEMES, ".theme", ".txt")) {
             try {
                 if (f.length() > LARGEST) continue;
