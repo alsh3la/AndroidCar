@@ -57,6 +57,14 @@ final class Guest implements GuestLine.Ear {
         Bitmap picture;
         boolean asked;
         int state = WAITS;
+        /** Words to search for instead of a video, or null. */
+        String search;
+        /** Where to drive, or the map link that still has to be read. Both null for anything else. */
+        Places.Place place;
+        String link;
+        boolean reading;
+
+        boolean isPlace() { return place != null || link != null; }
 
         Wish(String id, String name, String video, int from) {
             this.id = id;
@@ -193,9 +201,10 @@ final class Guest implements GuestLine.Ear {
     }
 
     private static String open(Context c, Wish w, boolean line) {
+        if (w.isPlace()) return drive(c, w);
         if (BtLink.get().inCall()) return "Not during a call.";
         if (Speed.now(c) > 5) return "Videos are for when you're parked.";
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=" + w.video + (w.from > 0 ? "&t=" + w.from + "s" : "")))
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(w.search != null ? "https://www.youtube.com/results?search_query=" + Uri.encode(w.search) : "https://www.youtube.com/watch?v=" + w.video + (w.from > 0 ? "&t=" + w.from + "s" : "")))
                 .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         String app = player(c, i);
         if (app == null) return NO_PLAYER;
@@ -207,11 +216,45 @@ final class Guest implements GuestLine.Ear {
             return NO_PLAYER;
         }
         w.state = line ? LINED_UP : PLAYED;
-        if (now != null && wishes.contains(w)) now.answer(w.id, line ? "queued" : "playing");
+        if (now != null && wishes.contains(w)) now.answer(w.id, line ? "queued" : w.search != null ? "search" : "playing");
         awake();
-        UsbLog.add("guest mode: a video was opened");
+        UsbLog.add(w.search != null ? "guest mode: a search was opened" : "guest mode: a video was opened");
         tell();
         return null;
+    }
+
+    /** Unlike a video, the way to a place is also for the road. */
+    private static String drive(Context c, Wish w) {
+        if (w.place == null) {
+            if (!w.reading) read(w);
+            return "The map link is still being read. Try again in a moment, or ask for the address.";
+        }
+        if (!Places.go(c, w.place)) return Places.problem(c);
+        w.state = PLAYED;
+        if (now != null && wishes.contains(w)) now.answer(w.id, "map");
+        awake();
+        UsbLog.add("guest mode: a place was opened");
+        tell();
+        return null;
+    }
+
+    /** Finds the place behind a map link. Only Google's own addresses are ever asked. */
+    private static void read(final Wish w) {
+        w.reading = true;
+        new Thread("guest-place") {
+            @Override
+            public void run() {
+                final Places.Place p = MapLink.find(w.link);
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        w.reading = false;
+                        w.place = p;
+                        tell();
+                    }
+                });
+            }
+        }.start();
     }
 
     static final String NO_PLAYER = "No app here can play YouTube. SmartTube is in Grim-Store.", NO_LIST = "Playlists need SmartTube. It's in Grim-Store.";
@@ -333,10 +376,12 @@ final class Guest implements GuestLine.Ear {
                 answer(w.id, "waiting");
                 tell();
                 if (listener == null) {
-                    android.widget.Toast.makeText(context, Words.of("A guest sent a video. Open Guest mode in Bluetooth+ to play it."), android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(context, Words.of(w.isPlace() ? "A guest sent a place. Open Guest mode in Bluetooth+ to drive there." : w.search != null ? "A guest wants to search. Open Guest mode in Bluetooth+ to see it." : "A guest sent a video. Open Guest mode in Bluetooth+ to play it."), android.widget.Toast.LENGTH_LONG).show();
                 }
             }
         });
+        if (w.link != null) read(w);
+        if (w.video.isEmpty()) return;
         new Thread("guest-video") {
             @Override
             public void run() { describe(context, w); }
@@ -496,9 +541,35 @@ final class Guest implements GuestLine.Ear {
             });
             answer(id, "here");
         } else if (kind.equals("play") && o.optString("v").matches("[A-Za-z0-9_-]{11}")) {
-            String name = o.optString("n").replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();
-            if (name.length() > 24) name = name.substring(0, 24);
-            wish(new Wish(id, name, o.optString("v"), Math.max(0, Math.min(86400, o.optInt("t")))));
+            wish(new Wish(id, plain(o.optString("n"), 24), o.optString("v"), Math.max(0, Math.min(86400, o.optInt("t")))));
+        } else if (kind.equals("find")) {
+            String words = plain(o.optString("q"), 80);
+            if (words.isEmpty()) return;
+            Wish w = new Wish(id, plain(o.optString("n"), 24), "", 0);
+            w.search = words;
+            wish(w);
+        } else if (kind.equals("place")) {
+            Wish w = new Wish(id, plain(o.optString("n"), 24), "", 0);
+            double lat = o.optDouble("la"), lon = o.optDouble("lo");
+            String name = plain(o.optString("p"), 80), to = plain(o.optString("q"), 500);
+            if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                if (name.isEmpty()) name = w.name.isEmpty() ? Words.of("A guest's location") : Words.of("Location of ") + "\u2068" + w.name + "\u2069";
+                w.place = new Places.Place(name, String.format(java.util.Locale.US, "%.6f,%.6f", lat, lon));
+            } else if (to.matches("(?i)[a-z][a-z0-9+.-]*://.*")) {
+                if (!MapLink.ours(to)) return;
+                w.link = to;
+            } else if (to.isEmpty()) {
+                return;
+            } else {
+                w.place = new Places.Place(null, to);
+            }
+            wish(w);
         }
+    }
+
+    /** One line of a guest's words, without signs that could hide or turn others. */
+    private static String plain(String s, int most) {
+        s = s.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();
+        return s.length() > most ? s.substring(0, most).trim() : s;
     }
 }

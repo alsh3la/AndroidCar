@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.49, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.50, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.49.apk](releases/bluetooth-plus-0.49.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.50.apk](releases/bluetooth-plus-0.50.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -74,7 +74,9 @@ The code is new each time and stops working when guest mode ends, by hand or aft
 
 **Favorites** are kept twice: up to 50 on the unit, which also go into the backup, and a guest's own on their phone.
 
-**Search** on the page opens YouTube, where the guest copies a link. With a key for the YouTube Data API in `docs/g/search.json`, the results show on the page itself, up to 100 searches a day. The key is public there, so limit it to the website `https://alsh3la.github.io/*` and to that one API.
+**Search** has two ways. **Search in the car** sends the words, and SmartTube opens with the results after a tap on the unit. With a key for the YouTube Data API in `docs/g/search.json`, the results also show on the page itself, up to 100 searches a day; after that the page switches to the car. The guest's phone keeps results for a week. The key is public there, so limit it to the website `https://alsh3la.github.io/*` and to that one API.
+
+**Place** sends where the guest is, a Google Maps link or an address. The way opens in the unit's map app after a tap there. The place travels locked like the links and never goes into the log.
 
 The page is `docs/g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /docs**. `test/guest-page.js` runs the page against the app.
 

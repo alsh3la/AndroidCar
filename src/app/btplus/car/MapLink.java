@@ -45,6 +45,8 @@ final class MapLink {
         return null;
     }
 
+    static boolean ours(String link) { return ours(Uri.parse(link)); }
+
     private static boolean ours(Uri u) {
         String host = u.getHost();
         return "https".equalsIgnoreCase(u.getScheme()) && host != null

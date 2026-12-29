@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
 (async () => {
   const [, , base, secret] = process.argv, out = __dirname + '/out/';
   const b = await chromium.launch();
-  const c = await b.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read', 'clipboard-write'] });
+  const c = await b.newContext({ ...devices['iPhone 13'], permissions: ['clipboard-read', 'clipboard-write', 'geolocation'], geolocation: { latitude: 26.2, longitude: 50.5, accuracy: 20 } });
   const p = await c.newPage(), wrong = [];
   p.on('pageerror', e => wrong.push(e.message));
   p.on('console', m => console.log('page says: ' + m.text()));
@@ -43,10 +43,33 @@ const { chromium, devices } = require('playwright');
   if (await p.locator('#kept li').count() !== 1) throw new Error('not kept');
   await p.getByText('In the car\'s playlist').first().waitFor({ timeout: 40000 });
   await p.screenshot({ path: out + '505-guest-phone-favorites.png' });
-  full = true;
+  // The same words again cost nothing. When the key has had enough, the car searches.
   await p.click('#tab1');
+  await p.fill('#words', ' Rain &  road');
   await p.click('#look');
-  await p.getByText('Press Search again').waitFor();
+  await p.getByText('Rain & road <b>4K</b>').first().waitFor();
+  if (asks.length !== 1) throw new Error('asks twice');
+  full = true;
+  await p.fill('#words', 'calm piano');
+  await p.click('#look');
+  await p.getByText('so the search went to the car').waitFor();
+  if (await p.isVisible('#look')) throw new Error('still offers a search here');
+  await p.locator('#sent li', { hasText: 'calm piano' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
+  await p.screenshot({ path: out + '506-guest-phone-incar.png', fullPage: true });
+  // A place: where the guest is, a map link, or an address.
+  await p.click('#tab3');
+  for (const [s, ok] of [['https://example.com/@1,2', false], ['http://192.168.1.1/', false], ['Bahrain Fort https://maps.app.goo.gl/Ab1', true], ['https://maps.apple.com/place?name=Fort&coordinate=26.2,50.5', true], ['https://maps.apple/p/x', false], ['geo:26.2,50.5?q=x', true], ['26.2, 50.5', true], ['99.2, 50.5', true], ['Road 12: Block 5', true]]) {
+    await p.fill('#place', s);
+    if (await p.isDisabled('#placeSend') === ok) throw new Error('wrong place ' + s);
+  }
+  await p.click('#placeSend');
+  await p.locator('#sent li', { hasText: 'Road 12' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
+  await p.click('#where');
+  await p.locator('#sent li', { hasText: 'Where I am' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
+  await p.screenshot({ path: out + '507-guest-phone-place.png' });
+  await c.clearPermissions();
+  await p.click('#where');
+  await p.getByText("Your phone didn't share your location").waitFor();
   await p.reload();
   await p.click('#tab2');
   if (await p.locator('#kept li').count() !== 1) throw new Error('forgets favorites');
@@ -56,6 +79,7 @@ const { chromium, devices } = require('playwright');
   await q.getByText('امسح الرمز').waitFor();
   await q.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt' + '#' + secret);
   await q.locator('#form').waitFor();
+  await q.click('#tab3');
   await q.screenshot({ path: out + '503-guest-phone-ar.png' });
   await p.getByText('Guest mode has ended').waitFor({ timeout: 30000 });
   await p.screenshot({ path: out + '502-guest-phone-ended.png' });

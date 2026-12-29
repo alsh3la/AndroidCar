@@ -91,10 +91,10 @@ final class GuestPage implements Guest.Listener {
         said = "";
         LinearLayout c = card();
         c.setGravity(Gravity.CENTER_VERTICAL);
-        c.addView(look.text(Words.of("Let a guest choose a video"), 28, Look.TEXT, true));
+        c.addView(look.text(Words.of("Let a guest send a video or a place"), 28, Look.TEXT, true));
         String[] steps = {"They scan a code on this screen with their camera. No app and no Wi-Fi password.",
-                "They search for a video or paste its link on the page that opens.",
-                "You tap Play here. Nothing plays by itself."};
+                "They choose a video, or share a place, on the page that opens.",
+                "You tap it here. Nothing opens by itself."};
         for (int i = 0; i < steps.length; i++) {
             LinearLayout r = look.row();
             TextView n = look.text(String.valueOf(i + 1), 21, Look.ON_ACCENT, true);
@@ -165,7 +165,7 @@ final class GuestPage implements Guest.Listener {
         final List<Guest.Wish> next = new ArrayList<Guest.Wish>();
         if (favorites) next.addAll(kept);
         // The first one that came plays first.
-        else for (Guest.Wish w : shown) if (w.state == Guest.WAITS) next.add(0, w);
+        else for (Guest.Wish w : shown) if (w.state == Guest.WAITS && !w.video.isEmpty()) next.add(0, w);
         if (next.size() > 1) {
             TextView play = look.button(Words.of("Play all"), true);
             play.setOnClickListener(new View.OnClickListener() {
@@ -240,33 +240,27 @@ final class GuestPage implements Guest.Listener {
         p.setBackground(look.round(Look.RAISED, 12));
         p.setClipToOutline(true);
         p.setScaleType(w.picture == null ? ImageView.ScaleType.CENTER_INSIDE : ImageView.ScaleType.CENTER_CROP);
-        if (w.picture == null) p.setImageDrawable(SignIcon.alone(Signs.VIDEO, Look.SOFT, look.px(40)));
+        if (w.picture == null) p.setImageDrawable(SignIcon.alone(w.isPlace() ? Signs.PIN : w.search != null ? Signs.SEARCH : Signs.VIDEO, Look.SOFT, look.px(40)));
         else p.setImageBitmap(w.picture);
         r.addView(p, look.at(look.px(160), look.px(90), 0, 0, 16));
         LinearLayout words = look.column();
-        TextView title = look.text(w.title == null ? Words.of("YouTube video") : w.title, 21, Look.TEXT, true);
+        TextView title = look.text(w.place != null ? "\u2068" + w.place.name + "\u2069" : w.link != null ? Words.of(w.reading ? "Reading the map link…" : "A map link that tells no place") : w.search != null ? "\u2068" + w.search + "\u2069" : w.title == null ? Words.of("YouTube video") : w.title, 21, Look.TEXT, true);
         Look.oneLine(title);
         words.addView(title);
         LinearLayout under = look.row();
         String who = favorites ? "" : w.name.isEmpty() ? Words.of("From a guest") : Words.of("From: ") + "\u2068" + w.name + "\u2069";
-        String how = w.state == Guest.PLAYED ? Words.of("Played") : w.state == Guest.LINED_UP ? Words.of("In the playlist") : "";
+        if (w.isPlace()) who = Words.of("Place") + " · " + who;
+        if (w.search != null) who = Words.of("Search") + " · " + who;
+        String how = w.state == Guest.PLAYED ? Words.of(w.video.isEmpty() ? "Opened" : "Played") : w.state == Guest.LINED_UP ? Words.of("In the playlist") : "";
         TextView from = look.text(how.isEmpty() ? who : who.isEmpty() ? how : how + " · " + who, 18, Look.SOFT, false);
         from.setMaxLines(2);
         from.setEllipsize(android.text.TextUtils.TruncateAt.END);
         under.addView(from, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        button(under, Signs.PLAY, "Play", w.state == Guest.WAITS ? look.accent : 0x24FFFFFF, w.state == Guest.WAITS ? Look.ON_ACCENT : Look.TEXT, new View.OnClickListener() {
+        button(under, w.isPlace() ? Signs.PIN : w.search != null ? Signs.SEARCH : Signs.PLAY, w.isPlace() ? "Drive there" : w.search != null ? "Search in SmartTube" : "Play", w.state == Guest.WAITS ? look.accent : 0x24FFFFFF, w.state == Guest.WAITS ? Look.ON_ACCENT : Look.TEXT, new View.OnClickListener() {
             @Override
             public void onClick(View v) { say(Guest.play(look.context, w)); }
         });
-        button(under, Signs.SONGS, "Add to playlist", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { say(Guest.lineUp(look.context, Collections.singletonList(w))); }
-        });
-        final boolean kept = Guest.favorite(look.context, w);
-        button(under, kept ? Signs.STAR : Signs.STAR_EMPTY, kept ? "Remove from favorites" : "Add to favorites", 0x24FFFFFF, kept ? look.accent : Look.TEXT, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) { say(Guest.turnFavorite(look.context, w) ? null : "There's room for 50 favorites. Remove one first."); }
-        });
+        if (!w.video.isEmpty()) keeps(under, w);
         if (!favorites) {
             button(under, Signs.CLOSE, "Remove", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
                 @Override
@@ -276,6 +270,19 @@ final class GuestPage implements Guest.Listener {
         words.addView(under, look.wide(4));
         r.addView(words, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
         return r;
+    }
+
+    /** What only a video has. */
+    private void keeps(LinearLayout under, final Guest.Wish w) {
+        button(under, Signs.SONGS, "Add to playlist", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { say(Guest.lineUp(look.context, Collections.singletonList(w))); }
+        });
+        final boolean kept = Guest.favorite(look.context, w);
+        button(under, kept ? Signs.STAR : Signs.STAR_EMPTY, kept ? "Remove from favorites" : "Add to favorites", 0x24FFFFFF, kept ? look.accent : Look.TEXT, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { say(Guest.turnFavorite(look.context, w) ? null : "There's room for 50 favorites. Remove one first."); }
+        });
     }
 
     private void button(LinearLayout row, int sign, String name, int circle, int color, View.OnClickListener does) {

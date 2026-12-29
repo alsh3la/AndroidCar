@@ -26,6 +26,15 @@ label { display: block; font-weight: 600; margin: 0 0 8px; }
 input { flex: 1; min-width: 0; width: 100%; height: 54px; border: 1px solid #3a4656; border-radius: 14px; background: var(--panel); color: var(--text); font: inherit; padding: 0 16px; }
 button { height: 54px; border: 0; border-radius: 27px; padding: 0 22px; font-family: inherit; font-size: 17px; font-weight: 600; background: var(--raised); color: var(--text); cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#incar { width: 100%; margin-top: 12px; }
+#incar.main { background: var(--accent); color: #06121c; }
+#where { width: 100%; height: 60px; border-radius: 30px; background: var(--accent); color: #06121c; font-size: 19px; }
+#where:disabled { background: var(--raised); color: var(--soft); }
+#placeLabel { margin-top: 24px; }
+#placeSend { width: 100%; margin-top: 12px; }
+#placeSend:disabled { color: var(--soft); cursor: default; }
+li .glass { width: 112px; flex: none; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--raised); display: grid; place-items: center; }
+li .glass svg { width: 30px; }
 #play { width: 100%; height: 60px; border-radius: 30px; background: var(--accent); color: #06121c; font-size: 19px; margin-top: 22px; }
 #play:disabled { background: var(--raised); color: var(--soft); cursor: default; }
 #shot { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: var(--panel); margin-top: 14px; display: block; }
@@ -45,7 +54,7 @@ li button.star[aria-pressed=true] { color: var(--accent); }
 h2 { font-size: 19px; margin: 30px 0 0; }
 h2 + ul { margin-top: 0; }
 .tabs { display: flex; gap: 4px; background: var(--panel); border-radius: 26px; padding: 4px; margin-bottom: 18px; }
-.tabs button { flex: 1; height: 44px; padding: 0 8px; background: none; color: var(--soft); font-size: 16px; }
+.tabs button { flex: 1 1 auto; height: 44px; padding: 0 6px; background: none; color: var(--soft); font-size: 16px; }
 .tabs button[aria-selected=true] { background: var(--raised); color: var(--text); }
 </style>
 </head>
@@ -58,6 +67,7 @@ h2 + ul { margin-top: 0; }
       <button type="button" role="tab" id="tab0" aria-controls="pane0"></button>
       <button type="button" role="tab" id="tab1" aria-controls="pane1"></button>
       <button type="button" role="tab" id="tab2" aria-controls="pane2"></button>
+      <button type="button" role="tab" id="tab3" aria-controls="pane3"></button>
     </div>
     <form id="pane0" role="tabpanel" aria-labelledby="tab0">
       <label for="link" id="linkLabel"></label>
@@ -76,17 +86,28 @@ h2 + ul { margin-top: 0; }
         <button id="look"></button>
       </div>
       <p class="hint" id="found" role="status"></p>
+      <button type="button" id="incar"></button>
       <ul id="results"></ul>
     </form>
     <div id="pane2" role="tabpanel" aria-labelledby="tab2" hidden>
       <p class="hint" id="none"></p>
       <ul id="kept"></ul>
     </div>
+    <form id="pane3" role="tabpanel" aria-labelledby="tab3" hidden>
+      <button type="button" id="where"></button>
+      <p class="hint" id="whereHint" role="status"></p>
+      <label for="place" id="placeLabel"></label>
+      <input id="place" type="text" autocomplete="off" maxlength="500" dir="auto">
+      <p class="hint bad" id="placeHint" role="status"></p>
+      <button id="placeSend" disabled></button>
+    </form>
     <div class="name">
       <label for="name" id="nameLabel"></label>
       <input id="name" type="text" maxlength="24" autocomplete="given-name">
     </div>
   </div>
+  <template id="glass"><svg viewBox="0 0 24 24" fill="none" stroke="#a3afbc" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></template>
+  <template id="pin"><svg viewBox="0 0 24 24" fill="none" stroke="#a3afbc" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5C8 16.5 5.5 13.2 5.5 9.8a6.5 6.5 0 0 1 13 0c0 3.4-2.5 6.7-6.5 11.7z"/><circle cx="12" cy="9.8" r="2.3"/></svg></template>
   <h2 id="sentTitle" hidden></h2>
   <ul id="sent" aria-live="polite"></ul>
 </main>
@@ -95,19 +116,19 @@ h2 + ul { margin-top: 0; }
   'use strict';
   var arabic = /^ar/i.test(navigator.language || '');
   var W = arabic ? {
-    title: 'شغّل فيديو في السيارة', none: 'امسح الرمز الذي على شاشة السيارة لفتح هذه الصفحة.', old: 'هذا المتصفح قديم ولا يدعم هذه الصفحة.',
+    title: 'أرسل إلى السيارة', none: 'امسح الرمز الذي على شاشة السيارة لفتح هذه الصفحة.', old: 'هذا المتصفح قديم ولا يدعم هذه الصفحة.',
     wait: 'جارٍ الاتصال بالسيارة…', here: 'متصل بالسيارة', lost: 'لا يصل رد من السيارة. تأكد أن وضع الضيف ما زال مفتوحًا فيها وأن الإنترنت يعمل عندكما.', closed: 'أُنهي وضع الضيف. امسح الرمز الجديد للاستمرار.',
     link: 'رابط YouTube', paste: 'لصق', hint: 'في YouTube اضغط مشاركة ثم نسخ الرابط.', bad: 'هذا ليس رابط فيديو من YouTube.', name: 'اسمك (اختياري)', play: 'أرسل إلى السيارة', sending: 'جارٍ الإرسال…',
-    tabs: ['رابط', 'بحث', 'المفضلة'], find: 'ابحث في YouTube', go: 'بحث', send: 'أرسل', finding: 'جارٍ البحث…', nothing: 'لا توجد نتائج.', out: 'يفتح البحث في YouTube. اضغط مشاركة ثم نسخ الرابط، ثم الصقه في تبويب رابط.', busy: 'البحث غير متاح هنا الآن. اضغط بحث مرة أخرى لفتحه في YouTube.',
+    tabs: ['رابط', 'بحث', 'المفضلة', 'مكان'], where: 'أرسل موقعي', whereHint: 'يسألك هاتفك أولًا. يُرسل مرة واحدة ولا تقرأه إلا هذه السيارة.', locating: 'جارٍ تحديد موقعك…', rough: 'أُرسل، لكن هاتفك أعطى موقعًا تقريبيًا فقط.', denied: 'لم يشارك هاتفك موقعك. اسمح به لهذه الصفحة أو الصق رابط خريطة أدناه.', place: 'أو رابط خريطة أو عنوان', badPlace: 'لا يمكن قراءة هذا الرابط هنا. الصق رابط خرائط Google أو العنوان.', placeSend: 'أرسل هذا المكان', me: 'موقعي', aPlace: 'مكان', find: 'ابحث في YouTube', go: 'بحث', send: 'أرسل', finding: 'جارٍ البحث…', nothing: 'لا توجد نتائج.', out: 'تظهر النتائج على شاشة السيارة.', busy: 'انتهت النتائج هنا لهذا اليوم، فأُرسل البحث إلى شاشة السيارة.', incar: 'ابحث في السيارة', dated: 'لا رد. قد تحتاج السيارة إلى Bluetooth+ 0.50',
     empty: 'اضغط النجمة على فيديو ليبقى هنا على هذا الهاتف.', star: 'المفضلة', sentTitle: 'ما أرسلته', video: 'فيديو YouTube',
-    s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', queued: 'في قائمة تشغيل السيارة', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
+    s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', queued: 'في قائمة تشغيل السيارة', search: 'فُتح على شاشة السيارة', map: 'فُتح على خريطة السيارة', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
   } : {
-    title: 'Play a video in the car', none: 'Scan the code on the car\'s screen to open this page.', old: 'This browser is too old for this page.',
+    title: 'Send to the car', none: 'Scan the code on the car\'s screen to open this page.', old: 'This browser is too old for this page.',
     wait: 'Connecting to the car…', here: 'Connected to the car', lost: 'No answer from the car. Check that guest mode is still open there, and that both of you have internet.', closed: 'Guest mode has ended. Scan the new code to go on.',
     link: 'YouTube link', paste: 'Paste', hint: 'In YouTube, tap Share, then Copy link.', bad: 'This isn\'t a link to a YouTube video.', name: 'Your name (optional)', play: 'Send to the car', sending: 'Sending…',
-    tabs: ['Link', 'Search', 'Favorites'], find: 'Search YouTube', go: 'Search', send: 'Send', finding: 'Searching…', nothing: 'Nothing found.', out: 'The search opens in YouTube. Tap Share, then Copy link, and paste it under Link.', busy: 'Search isn\'t available here right now. Press Search again to open it in YouTube.',
+    tabs: ['Link', 'Search', 'Favorites', 'Place'], where: 'Send where I am', whereHint: 'Your phone asks you first. It is sent once, and only this car can read it.', locating: 'Finding where you are…', rough: 'Sent, but your phone gave only a rough location.', denied: 'Your phone didn\'t share your location. Allow it for this page, or paste a map link below.', place: 'Or a map link or address', badPlace: 'This link can\'t be read here. Paste a Google Maps link or the address.', placeSend: 'Send this place', me: 'Where I am', aPlace: 'A place', find: 'Search YouTube', go: 'Search', send: 'Send', finding: 'Searching…', nothing: 'Nothing found.', out: 'The results show on the car\'s screen.', busy: 'Results aren\'t available here right now, so the search went to the car\'s screen.', incar: 'Search in the car', dated: 'No answer. The car may need Bluetooth+ 0.50',
     empty: 'Tap the star on a video to keep it here, on this phone.', star: 'Favorite', sentTitle: 'What you sent', video: 'YouTube video',
-    s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', queued: 'In the car\'s playlist', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
+    s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', queued: 'In the car\'s playlist', search: 'Open on the car\'s screen', map: 'Open on the car\'s map', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
   };
   if (arabic) { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
   function el(id) { return document.getElementById(id); }
@@ -120,6 +141,7 @@ h2 + ul { margin-top: 0; }
   el('play').textContent = W.play;
   el('wordsLabel').textContent = W.find;
   el('look').textContent = W.go;
+  el('incar').textContent = W.incar;
   el('found').textContent = '';
   el('none').textContent = W.empty;
   el('sentTitle').textContent = W.sentTitle;
@@ -256,7 +278,7 @@ h2 + ul { margin-top: 0; }
       if (r.answered || r.done) return;
       if (++r.tries > 6) {
         r.done = true;
-        r.words.textContent = W.s.failed;
+        r.words.textContent = r.video.k !== 'play' && met ? W.dated : W.s.failed;
       } else {
         send(r.video);
       }
@@ -329,12 +351,40 @@ h2 + ul { margin-top: 0; }
     return li;
   }
 
-  function give(o) {
-    var name = el('name').value.trim(), m = { k: 'play', i: id(), n: name, v: o.v, t: o.t || 0 }, words = document.createElement('span');
+  function give(o) { track({ k: 'play', i: id(), n: own(), v: o.v, t: o.t || 0 }, function (words) { return item(o, words); }); }
+
+  // Words to search for in the car, where the driver opens the results.
+  function giveSearch(q) {
+    track({ k: 'find', i: id(), n: own(), q: q }, signed('glass', q));
+  }
+
+  // A row with a sign instead of a picture.
+  function signed(sign, name) {
+    return function (words) {
+      var li = document.createElement('li'), glass = document.createElement('div'), box = document.createElement('div'), b = document.createElement('b');
+      glass.className = 'glass';
+      glass.appendChild(el(sign).content.cloneNode(true));
+      b.textContent = name;
+      b.dir = 'auto';
+      box.appendChild(b);
+      box.appendChild(words);
+      li.appendChild(glass);
+      li.appendChild(box);
+      return li;
+    };
+  }
+
+  function own() {
+    var name = el('name').value.trim();
     try { localStorage.setItem('name', name); } catch (closed) {}
+    return name;
+  }
+
+  function track(m, draw) {
+    var words = document.createElement('span');
     words.textContent = W.sending;
     el('sentTitle').hidden = false;
-    el('sent').insertBefore(item(o, words), el('sent').firstChild);
+    el('sent').insertBefore(draw(words), el('sent').firstChild);
     stars();
     rows[m.i] = { video: m, words: words, tries: 0 };
     send(m).then(function (sent) { if (sent && words.textContent === W.sending) words.textContent = W.s.sent; });
@@ -367,44 +417,143 @@ h2 + ul { margin-top: 0; }
 
   // ---- Search ------------------------------------------------------------------------------------------
 
-  // With a key from Google, the results show here. Without one, or when it has had enough for the day, YouTube opens.
-  var searchKey = '', asked = 0;
-  fetch('search.json').then(function (r) { return r.json(); }).then(function (o) { if (/^[A-Za-z0-9_-]{20,80}$/.test(o.key)) searchKey = o.key; }).catch(function () {}).then(function () { if (!searchKey) el('found').textContent = W.out; });
+  // With a key from Google, the results show here. Without one, or when it has had enough for the day, the car searches.
+  var searchKey = '', asked = 0, WEEK = 7 * 86400000;
+  function choose() {
+    el('look').hidden = !searchKey;
+    el('incar').className = searchKey ? '' : 'main';
+  }
+  el('found').textContent = '';
+  fetch('search.json').then(function (r) { return r.json(); }).then(function (o) { if (/^[A-Za-z0-9_-]{20,80}$/.test(o.key)) searchKey = o.key; }).catch(function () {}).then(function () {
+    choose();
+    if (!searchKey) el('found').textContent = W.out;
+  });
   function plain(s) { return new DOMParser().parseFromString(s, 'text/html').documentElement.textContent; }
+  function query() { return el('words').value.replace(/\s+/g, ' ').trim(); }
+
+  // The same words again within a week cost nothing. Kept on this phone.
+  function saved() {
+    try {
+      return JSON.parse(localStorage.getItem('searches') || '[]').filter(function (x) { return x && typeof x.q === 'string' && Array.isArray(x.all) && Date.now() - x.at < WEEK && x.at <= Date.now(); });
+    } catch (odd) { return []; }
+  }
+  function results(all) {
+    el('found').textContent = all.length ? '' : W.nothing;
+    el('results').textContent = '';
+    all.forEach(function (o) { if (/^[A-Za-z0-9_-]{11}$/.test(o.v)) el('results').appendChild(item({ v: o.v, name: String(o.name) })); });
+    stars();
+  }
+  function toCar(q) {
+    asked++;
+    el('words').blur();
+    el('results').textContent = '';
+    el('found').textContent = W.out;
+    giveSearch(q);
+  }
+  el('incar').addEventListener('click', function () {
+    var q = query();
+    if (q) toCar(q);
+    else el('words').focus();
+  });
   el('pane1').addEventListener('submit', function (e) {
     e.preventDefault();
-    var q = el('words').value.trim(), turn = ++asked;
+    var q = query(), turn = ++asked, same = q.toLowerCase();
     if (!q) return;
-    var there = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+    var old = saved().filter(function (x) { return x.q === same; })[0];
+    if (old) { el('words').blur(); results(old.all); return; }
+    if (!searchKey) { toCar(q); return; }
     el('results').textContent = '';
-    if (!searchKey) { window.open(there, '_blank', 'noopener'); return; }
     el('found').textContent = W.finding;
     el('words').blur();
     fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&safeSearch=moderate&fields=items(id/videoId,snippet(title,channelTitle))&q=' + encodeURIComponent(q) + '&key=' + searchKey, { referrerPolicy: 'origin' }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
       return r.json();
     }).then(function (o) {
-      if (turn !== asked) return;
-      var all = (o.items || []).filter(function (x) { return x.id && /^[A-Za-z0-9_-]{11}$/.test(x.id.videoId); });
-      el('found').textContent = all.length ? '' : W.nothing;
-      all.forEach(function (x) { el('results').appendChild(item({ v: x.id.videoId, name: plain(x.snippet.title) })); });
-      stars();
+      var all = (o.items || []).filter(function (x) { return x.id && /^[A-Za-z0-9_-]{11}$/.test(x.id.videoId); }).map(function (x) { return { v: x.id.videoId, name: plain(x.snippet.title).slice(0, 200) }; });
+      try { localStorage.setItem('searches', JSON.stringify([{ q: same, at: Date.now(), all: all }].concat(saved().filter(function (x) { return x.q !== same; })).slice(0, 40))); } catch (closed) {}
+      if (turn === asked) results(all);
     }).catch(function () {
       if (turn !== asked) return;
       searchKey = '';
+      choose();
+      toCar(q);
       el('found').textContent = W.busy;
     });
+  });
+
+  // ---- A place to drive to ---------------------------------------------------------------------------
+
+  function point(s) {
+    var m = /^\s*(?:loc:)?(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(s || '');
+    return m && Math.abs(m[1]) <= 90 && Math.abs(m[2]) <= 180 ? { la: +m[1], lo: +m[2] } : null;
+  }
+  // What to send for a link or an address. Google's links are read in the car, others here. Null when nothing is in it.
+  function placeOf(s) {
+    s = s.trim();
+    var m = /[a-z][a-z0-9+.-]*:\/\/\S+|geo:\S+/i.exec(s), p = point(s), u, h, a, name;
+    if (p) return p;
+    if (!m) return s ? { q: s.replace(/\s+/g, ' ') } : null;
+    if (/^geo:/i.test(m[0])) return point(m[0].slice(4).split(/[?;]/)[0]);
+    try { u = new URL(m[0]); } catch (odd) { return null; }
+    h = u.hostname;
+    if (u.protocol !== 'https:') return null;
+    if (/^(maps\.app\.goo\.gl|goo\.gl|([a-z]+\.)?google\.[a-z]{2,3}(\.[a-z]{2})?)$/.test(h)) return m[0].length > 500 ? null : { q: m[0] };
+    if (!/^(maps\.apple\.com|(www\.|ul\.)?waze\.com)$/.test(h)) return null;
+    a = function (k) { return u.searchParams.get(k); };
+    name = a('name') || (point(a('q')) ? '' : a('q')) || '';
+    p = point(a('coordinate')) || point(a('daddr')) || (a('daddr') ? null : point(a('ll')) || point(a('q')));
+    if (p) { if (name) p.p = name.slice(0, 80); return p; }
+    name = a('daddr') || a('address') || a('q');
+    return name ? { q: name.slice(0, 500) } : null;
+  }
+  function givePlace(o, name) {
+    var m = { k: 'place', i: id(), n: own() };
+    Object.keys(o).forEach(function (k) { m[k] = o[k]; });
+    track(m, signed('pin', name));
+  }
+  function lookPlace() {
+    var s = el('place').value.trim(), o = placeOf(s);
+    el('placeSend').disabled = !o;
+    el('placeHint').textContent = s && !o ? W.badPlace : '';
+  }
+  el('where').textContent = W.where;
+  el('whereHint').textContent = W.whereHint;
+  el('placeLabel').textContent = W.place;
+  el('placeSend').textContent = W.placeSend;
+  el('place').addEventListener('input', lookPlace);
+  el('where').addEventListener('click', function () {
+    function end(words, bad) {
+      el('where').disabled = false;
+      el('whereHint').textContent = words;
+      el('whereHint').className = 'hint' + (bad ? ' bad' : '');
+    }
+    if (!navigator.geolocation) { end(W.denied, true); return; }
+    end(W.locating);
+    el('where').disabled = true;
+    navigator.geolocation.getCurrentPosition(function (g) {
+      if (over) return;
+      givePlace({ la: +g.coords.latitude.toFixed(6), lo: +g.coords.longitude.toFixed(6) }, W.me);
+      end(g.coords.accuracy > 500 ? W.rough : W.whereHint);
+    }, function () { end(W.denied, true); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+  el('pane3').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var o = placeOf(el('place').value);
+    if (!o) return;
+    givePlace(o, o.p || (o.q && !/^https:/.test(o.q) ? o.q : W.aPlace));
+    el('place').value = '';
+    lookPlace();
   });
 
   // ---- Tabs ----------------------------------------------------------------------------------------------
 
   function show(n) {
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       el('pane' + i).hidden = i !== n;
       el('tab' + i).setAttribute('aria-selected', i === n);
     }
   }
-  [0, 1, 2].forEach(function (i) {
+  [0, 1, 2, 3].forEach(function (i) {
     el('tab' + i).textContent = W.tabs[i];
     el('tab' + i).addEventListener('click', function () { show(i); });
   });
