@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0e1217">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src 'self' https://www.googleapis.com wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src 'self' https://www.googleapis.com https://photon.komoot.io https://nominatim.openstreetmap.org wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <title>Play in the car</title>
 <!-- The guest's page of Bluetooth+. The part of the address after # is the secret of the code in the car.
      Browsers never send that part to a server. Everything this page sends is locked with it. -->
@@ -28,11 +28,10 @@ button { height: 54px; border: 0; border-radius: 27px; padding: 0 22px; font-fam
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #incar { width: 100%; margin-top: 12px; }
 #incar.main { background: var(--accent); color: #06121c; }
-#where { width: 100%; height: 60px; border-radius: 30px; background: var(--accent); color: #06121c; font-size: 19px; }
-#where:disabled { background: var(--raised); color: var(--soft); }
-#placeLabel { margin-top: 24px; }
-#placeSend { width: 100%; margin-top: 12px; }
-#placeSend:disabled { color: var(--soft); cursor: default; }
+#where, #placeSend { width: 100%; margin-top: 12px; }
+#placeSend { height: 60px; border-radius: 30px; background: var(--accent); color: #06121c; font-size: 19px; }
+#placeSend:disabled, #where:disabled { background: var(--raised); color: var(--soft); cursor: default; }
+#credit a { color: inherit; }
 li .glass { width: 112px; flex: none; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--raised); display: grid; place-items: center; }
 li .glass svg { width: 30px; }
 #play { width: 100%; height: 60px; border-radius: 30px; background: var(--accent); color: #06121c; font-size: 19px; margin-top: 22px; }
@@ -94,12 +93,15 @@ h2 + ul { margin-top: 0; }
       <ul id="kept"></ul>
     </div>
     <form id="pane3" role="tabpanel" aria-labelledby="tab3" hidden>
+      <label for="place" id="placeLabel"></label>
+      <input id="place" type="text" enterkeyhint="search" autocomplete="off" maxlength="500" dir="auto">
+      <p class="hint" id="placeHint" role="status"></p>
+      <button id="placeSend" disabled></button>
+      <ul id="places"></ul>
+      <p class="hint" id="credit" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a></p>
+      <h2 id="whereTitle"></h2>
       <button type="button" id="where"></button>
       <p class="hint" id="whereHint" role="status"></p>
-      <label for="place" id="placeLabel"></label>
-      <input id="place" type="text" autocomplete="off" maxlength="500" dir="auto">
-      <p class="hint bad" id="placeHint" role="status"></p>
-      <button id="placeSend" disabled></button>
     </form>
     <div class="name">
       <label for="name" id="nameLabel"></label>
@@ -119,14 +121,14 @@ h2 + ul { margin-top: 0; }
     title: 'أرسل إلى السيارة', none: 'امسح الرمز الذي على شاشة السيارة لفتح هذه الصفحة.', old: 'هذا المتصفح قديم ولا يدعم هذه الصفحة.',
     wait: 'جارٍ الاتصال بالسيارة…', here: 'متصل بالسيارة', lost: 'لا يصل رد من السيارة. تأكد أن وضع الضيف ما زال مفتوحًا فيها وأن الإنترنت يعمل عندكما.', closed: 'أُنهي وضع الضيف. امسح الرمز الجديد للاستمرار.',
     link: 'رابط YouTube', paste: 'لصق', hint: 'في YouTube اضغط مشاركة ثم نسخ الرابط.', bad: 'هذا ليس رابط فيديو من YouTube.', name: 'اسمك (اختياري)', play: 'أرسل إلى السيارة', sending: 'جارٍ الإرسال…',
-    tabs: ['رابط', 'بحث', 'المفضلة', 'مكان'], where: 'أرسل موقعي', whereHint: 'يسألك هاتفك أولًا. يُرسل مرة واحدة ولا تقرأه إلا هذه السيارة.', locating: 'جارٍ تحديد موقعك…', rough: 'أُرسل، لكن هاتفك أعطى موقعًا تقريبيًا فقط.', denied: 'لم يشارك هاتفك موقعك. اسمح به لهذه الصفحة أو الصق رابط خريطة أدناه.', place: 'أو رابط خريطة أو عنوان', badPlace: 'لا يمكن قراءة هذا الرابط هنا. الصق رابط خرائط Google أو العنوان.', placeSend: 'أرسل هذا المكان', me: 'موقعي', aPlace: 'مكان', find: 'ابحث في YouTube', go: 'بحث', send: 'أرسل', finding: 'جارٍ البحث…', nothing: 'لا توجد نتائج.', out: 'تظهر النتائج على شاشة السيارة.', busy: 'انتهت النتائج هنا لهذا اليوم، فأُرسل البحث إلى شاشة السيارة.', incar: 'ابحث في السيارة', dated: 'لا رد. قد تحتاج السيارة إلى Bluetooth+ 0.50',
+    tabs: ['رابط', 'بحث', 'المفضلة', 'مكان'], where: 'أرسل موقعي', whereHint: 'يسألك هاتفك أولًا. يُرسل مرة واحدة ولا تقرأه إلا هذه السيارة.', locating: 'جارٍ تحديد موقعك…', rough: 'أُرسل، لكن هاتفك أعطى موقعًا تقريبيًا فقط.', denied: 'لم يشارك هاتفك موقعك. اسمح به لهذه الصفحة أو الصق رابط خريطة أدناه.', place: 'إلى أين؟', placeIn: 'مكان أو عنوان أو رابط خريطة', placeFind: 'ابحث عن المكان', placeNone: 'لا يوجد مكان بهذا الاسم. أضف المدينة أو أرسله كما كتبته.', placeOff: 'البحث لا يستجيب. يمكنك إرساله كما كتبته.', typed: 'كما كتبته. تبحث عنه خريطة السيارة.', whereTitle: 'أو مكانك الآن', badPlace: 'لا يمكن قراءة هذا الرابط هنا. الصق رابط خرائط Google أو العنوان.', placeSend: 'أرسل هذا المكان', me: 'موقعي', aPlace: 'مكان', find: 'ابحث في YouTube', go: 'بحث', send: 'أرسل', finding: 'جارٍ البحث…', nothing: 'لا توجد نتائج.', out: 'تظهر النتائج على شاشة السيارة.', busy: 'انتهت النتائج هنا لهذا اليوم، فأُرسل البحث إلى شاشة السيارة.', incar: 'ابحث في السيارة', dated: 'لا رد. قد تحتاج السيارة إلى Bluetooth+ 0.50',
     empty: 'اضغط النجمة على فيديو ليبقى هنا على هذا الهاتف.', star: 'المفضلة', sentTitle: 'ما أرسلته', video: 'فيديو YouTube',
     s: { sent: 'أُرسل', waiting: 'بانتظار موافقة السائق', queued: 'في قائمة تشغيل السيارة', search: 'فُتح على شاشة السيارة', map: 'فُتح على خريطة السيارة', playing: 'يعمل في السيارة', no: 'لم يُقبل هذه المرة', full: 'القائمة ممتلئة. حاول لاحقًا', failed: 'لم يُرسل. حاول مرة أخرى' }
   } : {
     title: 'Send to the car', none: 'Scan the code on the car\'s screen to open this page.', old: 'This browser is too old for this page.',
     wait: 'Connecting to the car…', here: 'Connected to the car', lost: 'No answer from the car. Check that guest mode is still open there, and that both of you have internet.', closed: 'Guest mode has ended. Scan the new code to go on.',
     link: 'YouTube link', paste: 'Paste', hint: 'In YouTube, tap Share, then Copy link.', bad: 'This isn\'t a link to a YouTube video.', name: 'Your name (optional)', play: 'Send to the car', sending: 'Sending…',
-    tabs: ['Link', 'Search', 'Favorites', 'Place'], where: 'Send where I am', whereHint: 'Your phone asks you first. It is sent once, and only this car can read it.', locating: 'Finding where you are…', rough: 'Sent, but your phone gave only a rough location.', denied: 'Your phone didn\'t share your location. Allow it for this page, or paste a map link below.', place: 'Or a map link or address', badPlace: 'This link can\'t be read here. Paste a Google Maps link or the address.', placeSend: 'Send this place', me: 'Where I am', aPlace: 'A place', find: 'Search YouTube', go: 'Search', send: 'Send', finding: 'Searching…', nothing: 'Nothing found.', out: 'The results show on the car\'s screen.', busy: 'Results aren\'t available here right now, so the search went to the car\'s screen.', incar: 'Search in the car', dated: 'No answer. The car may need Bluetooth+ 0.50',
+    tabs: ['Link', 'Search', 'Favorites', 'Place'], where: 'Send where I am', whereHint: 'Your phone asks you first. It is sent once, and only this car can read it.', locating: 'Finding where you are…', rough: 'Sent, but your phone gave only a rough location.', denied: 'Your phone didn\'t share your location. Allow it for this page, or paste a map link below.', place: 'Where to?', placeIn: 'A place, an address or a map link', placeFind: 'Find the place', placeNone: 'Nothing found by that name. Add the city, or send it as you typed it.', placeOff: 'The search isn\'t answering. You can send it as you typed it.', typed: 'As you typed it. The car\'s map looks it up.', whereTitle: 'Or where you are', badPlace: 'This link can\'t be read here. Paste a Google Maps link or the address.', placeSend: 'Send this place', me: 'Where I am', aPlace: 'A place', find: 'Search YouTube', go: 'Search', send: 'Send', finding: 'Searching…', nothing: 'Nothing found.', out: 'The results show on the car\'s screen.', busy: 'Results aren\'t available here right now, so the search went to the car\'s screen.', incar: 'Search in the car', dated: 'No answer. The car may need Bluetooth+ 0.50',
     empty: 'Tap the star on a video to keep it here, on this phone.', star: 'Favorite', sentTitle: 'What you sent', video: 'YouTube video',
     s: { sent: 'Sent', waiting: 'Waiting for the driver\'s OK', queued: 'In the car\'s playlist', search: 'Open on the car\'s screen', map: 'Open on the car\'s map', playing: 'Playing in the car', no: 'Not this time', full: 'The list is full. Try again later', failed: 'Not sent. Try again' }
   };
@@ -511,15 +513,86 @@ h2 + ul { margin-top: 0; }
     Object.keys(o).forEach(function (k) { m[k] = o[k]; });
     track(m, signed('pin', name));
   }
+  var placeTurn = 0, near = null;
+  function wordsOnly(o) { return o && o.q && !/^https:/.test(o.q); }
   function lookPlace() {
     var s = el('place').value.trim(), o = placeOf(s);
+    placeTurn++;
     el('placeSend').disabled = !o;
+    el('placeSend').textContent = !s || wordsOnly(o) ? W.placeFind : W.placeSend;
     el('placeHint').textContent = s && !o ? W.badPlace : '';
+    el('placeHint').className = 'hint' + (s && !o ? ' bad' : '');
+    el('places').textContent = '';
+    el('credit').hidden = true;
   }
+  function placeRow(name, more, o) {
+    var li = document.createElement('li'), box = document.createElement('div'), b = document.createElement('b'), under = document.createElement('span'), send = document.createElement('button');
+    b.textContent = name;
+    b.dir = under.dir = 'auto';
+    under.textContent = more;
+    send.type = 'button';
+    send.textContent = W.send;
+    send.addEventListener('click', function () {
+      givePlace(o, name);
+      el('place').value = '';
+      lookPlace();
+    });
+    box.appendChild(b);
+    box.appendChild(under);
+    li.appendChild(box);
+    li.appendChild(send);
+    el('places').appendChild(li);
+  }
+  function ask(url) {
+    return fetch(url, { referrerPolicy: 'origin' }).then(function (a) {
+      if (!a.ok) throw new Error(a.status);
+      return a.json();
+    });
+  }
+  function photon(q, at) {
+    return ask('https://photon.komoot.io/api?limit=6' + (at ? '&zoom=9&lat=' + at.la.toFixed(1) + '&lon=' + at.lo.toFixed(1) : '') + '&q=' + encodeURIComponent(q)).then(function (o) {
+      return o.features.map(function (f) {
+        var t = f.properties, street = [t.street, t.housenumber].filter(Boolean).join(' '), seen = {};
+        return { name: t.name || street, more: [t.name ? street : '', t.district, t.city, t.state, t.country].filter(function (x) { return x && x !== t.name && !seen[x] && (seen[x] = true); }).join(arabic ? '، ' : ', '), la: +f.geometry.coordinates[1], lo: +f.geometry.coordinates[0] };
+      });
+    });
+  }
+  // Another service for the same map, when the first is down.
+  function nominatim(q) {
+    return ask('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=' + (arabic ? 'ar' : 'en') + '&q=' + encodeURIComponent(q)).then(function (all) {
+      return all.map(function (x) { return { name: x.name || x.display_name.split(',')[0], more: x.display_name, la: +x.lat, lo: +x.lon }; });
+    });
+  }
+  // Places in this part of the world come first. The phone's time zone tells roughly which, without asking for the location.
+  function around() {
+    if (near) return Promise.resolve(near);
+    var zone = '';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (old) {}
+    if (!/^(Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(zone)) return Promise.resolve(null);
+    return photon(zone.split('/').pop().replace(/_/g, ' ')).then(function (all) { return near = near || all[0] || null; }).catch(function () { return null; });
+  }
+  function findPlace(q) {
+    var turn = placeTurn;
+    el('places').textContent = '';
+    el('placeHint').textContent = W.finding;
+    el('place').blur();
+    around().then(function (at) { return photon(q, at); }).then(function (all) { return all.length ? all : nominatim(q); }, function () { return nominatim(q); }).then(function (all) {
+      return all.filter(function (o) { return o.name && Math.abs(o.la) <= 90 && Math.abs(o.lo) <= 180; });
+    }).catch(function () { return null; }).then(function (all) {
+      if (turn !== placeTurn) return;
+      el('places').textContent = '';
+      el('placeHint').textContent = !all ? W.placeOff : all.length ? '' : W.placeNone;
+      el('credit').hidden = !(all && all.length);
+      (all || []).forEach(function (o) { placeRow(o.name, o.more, { la: +o.la.toFixed(6), lo: +o.lo.toFixed(6), p: o.name.slice(0, 80) }); });
+      placeRow(q, W.typed, { q: q });
+    });
+  }
+  el('whereTitle').textContent = W.whereTitle;
+  el('place').placeholder = W.placeIn;
   el('where').textContent = W.where;
   el('whereHint').textContent = W.whereHint;
   el('placeLabel').textContent = W.place;
-  el('placeSend').textContent = W.placeSend;
+  lookPlace();
   el('place').addEventListener('input', lookPlace);
   el('where').addEventListener('click', function () {
     function end(words, bad) {
@@ -540,7 +613,8 @@ h2 + ul { margin-top: 0; }
     e.preventDefault();
     var o = placeOf(el('place').value);
     if (!o) return;
-    givePlace(o, o.p || (o.q && !/^https:/.test(o.q) ? o.q : W.aPlace));
+    if (wordsOnly(o)) { findPlace(o.q); return; }
+    givePlace(o, o.p || W.aPlace);
     el('place').value = '';
     lookPlace();
   });

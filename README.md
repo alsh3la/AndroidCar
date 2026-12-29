@@ -76,7 +76,7 @@ The code is new each time and stops working when guest mode ends, by hand or aft
 
 **Search** has two ways. **Search in the car** sends the words, and SmartTube opens with the results after a tap on the unit. With a key for the YouTube Data API in `docs/g/search.json`, the results also show on the page itself, up to 100 searches a day; after that the page switches to the car. The guest's phone keeps results for a week. The key is public there, so limit it to the website `https://alsh3la.github.io/*` and to that one API.
 
-**Place** sends where the guest is, a Google Maps link or an address. The way opens in the unit's map app after a tap there. The place travels locked like the links and never goes into the log.
+**Place** sends a destination: the guest types a name and picks it from a list, or pastes a Google Maps link or an address. It can also send where the guest is. Names are looked up in OpenStreetMap through [Photon](https://photon.komoot.io), or [Nominatim](https://nominatim.org) when that is down; both are free for occasional searches. The way opens in the unit's map app after a tap there. The place travels locked like the links and never goes into the log.
 
 The page is `docs/g/index.html`. It needs GitHub Pages: **Settings > Pages > Deploy from a branch > main, /docs**. `test/guest-page.js` runs the page against the app.
 

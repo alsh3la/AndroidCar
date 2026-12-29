@@ -12,6 +12,10 @@ const { chromium, devices } = require('playwright');
   let key = 'TEST-key-0123456789abcdef', asks = [], full = false;
   await c.route('**/search.json', r => r.fulfill({ json: { key } }));
   await c.route('https://www.googleapis.com/**', r => { asks.push(r.request()); return full ? r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, json: {} }) : r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { items: [{ id: { videoId: 'EEEEEEEEEE5' }, snippet: { title: 'Rain &amp; road &lt;b&gt;4K&lt;/b&gt;, a very long name that needs two lines on a small phone', channelTitle: 'x' } }, { id: { videoId: 'bad' }, snippet: { title: 'no' } }, { id: { videoId: 'FFFFFFFFFF6' }, snippet: { title: 'أغنية هادئة' } }] } }); });
+  let places = 'ok', sought = [];
+  const cors = { 'access-control-allow-origin': '*' };
+  await c.route('https://photon.komoot.io/**', r => { sought.push(r.request()); return places !== 'ok' ? r.fulfill({ status: 503, headers: cors, body: '' }) : r.fulfill({ headers: cors, json: { features: [{ properties: { name: 'Bahrain Fort', street: 'Avenue 44', district: 'Seef', city: 'Manama', country: 'Bahrain' }, geometry: { coordinates: [50.52, 26.2333452] } }, { properties: { street: 'Road 12', housenumber: '5', city: 'Manama', country: 'Bahrain' }, geometry: { coordinates: [50.55, 26.21] } }, { properties: { name: 'Odd' }, geometry: { coordinates: [50, 126] } }] } }); });
+  await c.route('https://nominatim.openstreetmap.org/**', r => places === 'off' ? r.fulfill({ status: 503, headers: cors, body: '' }) : r.fulfill({ headers: cors, json: places === 'none' ? [] : [{ name: 'Arad Fort', display_name: 'Arad Fort, Muharraq, Bahrain', lat: '26.25', lon: '50.62' }] }));
   await p.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt' + '#' + secret);
   await p.getByText('Connected to the car').waitFor({ timeout: 20000 });
   await p.fill('#link', 'https://example.com/watch?v=dQw4w9WgXcQ');
@@ -62,7 +66,22 @@ const { chromium, devices } = require('playwright');
     await p.fill('#place', s);
     if (await p.isDisabled('#placeSend') === ok) throw new Error('wrong place ' + s);
   }
+  // A destination by name. Nothing is sent before it is picked.
+  await p.fill('#place', 'bahrain fort');
   await p.click('#placeSend');
+  await p.locator('#places li', { hasText: 'Avenue 44, Seef, Manama, Bahrain' }).waitFor();
+  if (await p.locator('#places li').count() !== 3) throw new Error('odd places');
+  if ((await sought[sought.length - 1].allHeaders()).referer.includes('#')) throw new Error('tells the code');
+  await p.screenshot({ path: out + '508-guest-phone-destination.png', fullPage: true });
+  await p.locator('#places li', { hasText: 'Avenue 44' }).getByText('Send').click();
+  await p.locator('#sent li', { hasText: 'Bahrain Fort' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
+  for (const [how, seen] of [['down', 'Arad Fort'], ['none', 'Nothing found'], ['off', "isn't answering"]]) {
+    places = how;
+    await p.fill('#place', 'Road 12: Block 5');
+    await p.click('#placeSend');
+    await p.locator('#pane3').getByText(seen).first().waitFor();
+  }
+  await p.locator('#places li', { hasText: 'As you typed it' }).getByText('Send', { exact: true }).click();
   await p.locator('#sent li', { hasText: 'Road 12' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
   await p.click('#where');
   await p.locator('#sent li', { hasText: 'Where I am' }).getByText('Waiting for the driver').waitFor({ timeout: 30000 });
@@ -80,6 +99,11 @@ const { chromium, devices } = require('playwright');
   await q.goto(base + 'page?s=' + base.replace('http', 'ws') + 'mqtt' + '#' + secret);
   await q.locator('#form').waitFor();
   await q.click('#tab3');
+  await q.fill('#place', 'قلعة');
+  places = 'ok';
+  await q.route('https://photon.komoot.io/**', r => r.fulfill({ headers: cors, json: { features: [{ properties: { name: 'قلعة البحرين', street: 'شارع 44', city: 'المنامة', country: 'البحرين' }, geometry: { coordinates: [50.52, 26.23] } }] } }));
+  await q.click('#placeSend');
+  await q.getByText('قلعة البحرين').waitFor();
   await q.screenshot({ path: out + '503-guest-phone-ar.png' });
   await p.getByText('Guest mode has ended').waitFor({ timeout: 30000 });
   await p.screenshot({ path: out + '502-guest-phone-ended.png' });
