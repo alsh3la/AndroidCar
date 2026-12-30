@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; img-src https://i.ytimg.com; connect-src 'self' https://www.googleapis.com; base-uri 'none'; form-action 'none'">
+<title>Bluetooth+ videos</title>
+<style>
+/* Also for the older web views of car units, so nothing here is newer than 2017. */
+html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 20px/1.4 system-ui, Roboto, sans-serif; overflow: hidden; }
+#video, #video iframe { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; }
+#say { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; padding: 0 60px; color: #a3afbc; font-size: 22px; }
+#list { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow-y: auto; background: #0d1116; padding: 10px 20px 20px; box-sizing: border-box; }
+#list button, #more { display: flex; align-items: center; width: 100%; min-height: 104px; margin: 0 0 10px; padding: 8px; border: 0; border-radius: 16px; background: #181e27; color: #fff; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+#list button:focus, #more:focus { outline: 3px solid #7cc4ff; }
+#list img { width: 156px; height: 88px; object-fit: cover; border-radius: 10px; margin-inline-end: 18px; background: #26303d; flex: none; }
+#more { justify-content: center; min-height: 64px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="video"></div>
+<p id="say" role="status"></p>
+<div id="list" hidden></div>
+<script>
+// Plays YouTube videos in Bluetooth+ with YouTube's own embedded player, which needs no account.
+// #v=id,id&t=65 plays, #q=words searches. The app reads the page's title: "bt+|number|how many|id|name".
+(function () {
+  'use strict';
+  function part(k) { var m = new RegExp('[#&]' + k + '=([^&]*)').exec(location.hash); try { return m ? decodeURIComponent(m[1]) : ''; } catch (odd) { return ''; } }
+  function el(id) { return document.getElementById(id); }
+  var arabic = part('l') === 'ar', ID = /^[A-Za-z0-9_-]{11}$/;
+  if (arabic) { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
+  var W = arabic ? { load: 'جارٍ التحميل…', slow: 'لم يبدأ مشغل YouTube. قد يكون الإنترنت بطيئًا أو مكون الويب في هذا الجهاز قديمًا. يمكنك اختيار تطبيق آخر.', no: 'لا يسمح صاحب هذا الفيديو بتشغيله هنا. جرّب تطبيقًا آخر.', gone: 'هذا الفيديو غير متوفر.', find: 'جارٍ البحث…', none: 'لا توجد نتائج.', site: 'ابحث في موقع YouTube' }
+    : { load: 'Loading…', slow: 'YouTube\'s player didn\'t start. The internet may be slow, or this unit\'s web view too old. You can choose another app.', no: 'The owner doesn\'t allow this video here. Try another app.', gone: 'This video isn\'t available.', find: 'Searching…', none: 'Nothing found.', site: 'Search on YouTube\'s site' };
+  var all = [], at = 0, player = null, ready = false, wait, skip, searching = !!part('q');
+
+  function say(s) { el('say').textContent = s; el('say').hidden = !s; }
+  function title(name) { document.title = 'bt+|' + (at + 1) + '|' + all.length + '|' + (all[at] || '') + '|' + (name || ''); }
+  function watch() {
+    clearTimeout(wait);
+    wait = setTimeout(function () { say(W.slow); document.title = 'bt+!|slow'; }, 25000);
+  }
+  function load(from) {
+    clearTimeout(skip);
+    el('list').hidden = true;
+    say(W.load);
+    title();
+    watch();
+    if (ready) { el('video').hidden = false; player.loadVideoById({ videoId: all[at], startSeconds: from || 0 }); }
+    else if (!player) begin(from || 0);
+  }
+  function begin(from) {
+    player = {};
+    window.onYouTubeIframeAPIReady = function () {
+      var box = document.createElement('div');
+      el('video').appendChild(box);
+      player = new YT.Player(box, {
+        width: '100%', height: '100%', videoId: all[at],
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, fs: 0, start: from, hl: arabic ? 'ar' : 'en', origin: location.origin },
+        events: { onReady: function () { ready = true; if (player.getVideoData && player.getVideoData().video_id !== all[at]) load(0); else player.playVideo(); }, onStateChange: changed, onError: failed }
+      });
+    };
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = function () { player = null; clearTimeout(wait); say(W.slow); document.title = 'bt+!|offline'; };
+    document.body.appendChild(s);
+  }
+  function changed(e) {
+    var d = player.getVideoData ? player.getVideoData() : {};
+    if (e.data === 1 || e.data === 3) { clearTimeout(wait); say(''); title(d.title); }
+    if (e.data === 0 && at + 1 < all.length) { at++; load(0); }
+  }
+  function failed(e) {
+    clearTimeout(wait);
+    el('video').hidden = true;
+    say(e.data === 101 || e.data === 150 ? W.no : e.data === 100 ? W.gone : W.slow);
+    document.title = 'bt+!|' + e.data;
+    // One bad video doesn't stop the others.
+    if (at + 1 < all.length) skip = setTimeout(function () { at++; load(0); }, 5000);
+  }
+
+  // What the app asks for.
+  window.car = {
+    add: function (v) { if (ID.test(v)) { all.push(v); if (all.length === 1) load(0); else title(ready && player.getVideoData().title); } },
+    step: function (by) { if (at + by >= 0 && at + by < all.length) { at += by; load(0); } },
+    play: function () { if (ready) player.playVideo(); },
+    pause: function () { if (ready) player.pauseVideo(); }
+  };
+
+  // ---- Search ------------------------------------------------------------------------------------------
+
+  function plain(s) { return new DOMParser().parseFromString(s, 'text/html').documentElement.textContent; }
+  function site(q) {
+    var b = document.createElement('button');
+    b.id = 'more';
+    b.textContent = W.site;
+    b.onclick = function () { location.href = 'https://m.youtube.com/results?search_query=' + encodeURIComponent(q); };
+    el('list').appendChild(b);
+  }
+  function search(q) {
+    say(W.find);
+    title(q);
+    fetch('../g/search.json').then(function (r) { return r.json(); }).then(function (o) {
+      return fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=12&safeSearch=moderate&fields=items(id/videoId,snippet(title))&q=' + encodeURIComponent(q) + '&key=' + encodeURIComponent(o.key), { referrerPolicy: 'origin' });
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (o) {
+      var found = (o.items || []).filter(function (x) { return x.id && ID.test(x.id.videoId); });
+      say('');
+      el('list').hidden = false;
+      if (!found.length) { var p = document.createElement('p'); p.textContent = W.none; el('list').appendChild(p); }
+      found.forEach(function (x) {
+        var b = document.createElement('button'), i = document.createElement('img'), t = document.createElement('span');
+        i.src = 'https://i.ytimg.com/vi/' + x.id.videoId + '/mqdefault.jpg';
+        i.alt = '';
+        t.textContent = plain(x.snippet.title);
+        t.dir = 'auto';
+        b.appendChild(i);
+        b.appendChild(t);
+        b.onclick = function () { history.pushState(1, ''); all = [x.id.videoId]; at = 0; load(0); };
+        el('list').appendChild(b);
+      });
+      site(q);
+    }).catch(function () {
+      // The daily limit is reached, or there is no key. YouTube's own site can always search.
+      location.replace('https://m.youtube.com/results?search_query=' + encodeURIComponent(q));
+    });
+  }
+  // Back from a video to the results.
+  addEventListener('popstate', function () {
+    if (!searching) return;
+    clearTimeout(wait);
+    if (ready) player.stopVideo();
+    say('');
+    all = [];
+    title(part('q'));
+    el('list').hidden = false;
+  });
+
+  all = part('v').split(',').filter(function (v) { return ID.test(v); });
+  if (all.length) load(+part('t') || 0);
+  else if (searching) search(part('q'));
+})();
+</script>
+</body>
+</html>
