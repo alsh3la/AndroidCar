@@ -27,7 +27,7 @@ run all t.One link grim phoneSongs map fromPhone & run sim t.Two sim & run all t
 wait
 # These need a fresh start and the port of the phone link, so they run one after the other.
 run all t.One welcome
-run all t.One films
+run all t.One films videoPlayer
 run all t.One stickFiles
 run all t.One faces
 run all t.One start

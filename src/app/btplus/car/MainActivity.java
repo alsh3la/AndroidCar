@@ -610,9 +610,6 @@ public final class MainActivity extends Activity implements BtLink.Listener,
         return new GuestPage(look, new View.OnClickListener() {
             @Override
             public void onClick(View v) { leaveGuest(); }
-        }, new Runnable() {
-            @Override
-            public void run() { openStore(); }
         }).view();
     }
 
@@ -1678,6 +1675,17 @@ public final class MainActivity extends Activity implements BtLink.Listener,
             @Override
             public void onClick(View v) { openGuest(); }
         })), look.wide(14));
+        final TextView player = action(Players.name(this, Players.chosen(this)), null);
+        player.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Players.ask(MainActivity.this, new Runnable() {
+                    @Override
+                    public void run() { player.setText(Players.name(MainActivity.this, Players.chosen(MainActivity.this))); }
+                });
+            }
+        });
+        page.addView(look.setting(Words.of("Play videos in"), note("The app for guests' videos and searches."), player), look.wide(14));
         boolean locked = StickFiles.locked(this) != null;
         View allow = action(Words.of("Allow"), new View.OnClickListener() {
             @Override

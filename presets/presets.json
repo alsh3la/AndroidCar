@@ -187,6 +187,14 @@
       "about": "",
       "preview": "https://github.com/alsh3la/AndroidCar/releases/download/IDLE/frozen-coffee-live-snow-winter.png",
       "url": "https://github.com/alsh3la/AndroidCar/releases/download/IDLE/frozen-coffee-live-snow-winter.mp4"
+    },
+    {
+      "id": "newpipe",
+      "type": "app",
+      "name": "NewPipe",
+      "about": "A light YouTube app made for touch screens. No account needed. For guest mode, choose it under Play videos in.",
+      "preview": "https://raw.githubusercontent.com/TeamNewPipe/NewPipe/v0.29.3/fastlane/metadata/android/en-US/images/icon.png",
+      "url": "https://github.com/TeamNewPipe/NewPipe/releases/download/v0.29.3/NewPipe_v0.29.3.apk"
     }
   ]
 }

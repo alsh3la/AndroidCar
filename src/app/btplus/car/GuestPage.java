@@ -17,7 +17,6 @@ final class GuestPage implements Guest.Listener {
     private static final int CODE = 292;
 
     private final Look look;
-    private final Runnable store;
     private final LinearLayout root, body;
     private final TextView state, turn;
     private String said = "";
@@ -25,9 +24,8 @@ final class GuestPage implements Guest.Listener {
     private ScrollView scroll;
     private int place;
 
-    GuestPage(Look look, View.OnClickListener back, Runnable store) {
+    GuestPage(Look look, View.OnClickListener back) {
         this.look = look;
-        this.store = store;
         root = look.column();
         LinearLayout top = look.row();
         TextView leave = look.button(Words.of("Back"), false);
@@ -38,6 +36,12 @@ final class GuestPage implements Guest.Listener {
         state.setMaxLines(2);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         top.addView(state, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
+        IconButton app = new IconButton(look.context, Signs.SLIDERS, Words.of("Play videos in"), 0x24FFFFFF, Look.TEXT);
+        app.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) { choose(); }
+        });
+        top.addView(app, look.at(look.px(56), look.px(56), 0, 14, 0));
         turn = look.button(Words.of("End guest mode"), false);
         turn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -170,7 +174,12 @@ final class GuestPage implements Guest.Listener {
             TextView play = look.button(Words.of("Play all"), true);
             play.setOnClickListener(new View.OnClickListener() {
                 @Override
-                public void onClick(View v) { say(Guest.lineUp(look.context, next)); }
+                public void onClick(View v) {
+                    first(new Runnable() {
+                        @Override
+                        public void run() { say(Guest.lineUp(look.context, next)); }
+                    });
+                }
             });
             tabs.addView(play, look.at(Look.WRAP, look.px(52), 0, 8, 0));
         }
@@ -180,10 +189,10 @@ final class GuestPage implements Guest.Listener {
             LinearLayout r = look.row();
             r.addView(look.text(said, 20, look.accent, true), new LinearLayout.LayoutParams(0, Look.WRAP, 1));
             if (noPlayer) {
-                TextView open = look.button(Words.of("Open store"), false);
+                TextView open = look.button(Words.of("Choose app"), false);
                 open.setOnClickListener(new View.OnClickListener() {
                     @Override
-                    public void onClick(View v) { store.run(); }
+                    public void onClick(View v) { choose(); }
                 });
                 r.addView(open, look.at(Look.WRAP, look.px(56), 0, 12, 0));
             }
@@ -226,6 +235,19 @@ final class GuestPage implements Guest.Listener {
         return t;
     }
 
+    /** Before the very first video, the person chooses where videos open. */
+    private void first(Runnable go) {
+        if (Players.asked(look.context)) go.run();
+        else Players.ask(look.context, go);
+    }
+
+    private void choose() {
+        Players.ask(look.context, new Runnable() {
+            @Override
+            public void run() { say(null); }
+        });
+    }
+
     private void say(String wrong) {
         noPlayer = wrong == Guest.NO_PLAYER || wrong == Guest.NO_LIST;
         said = wrong == null ? "" : Words.of(wrong);
@@ -256,9 +278,16 @@ final class GuestPage implements Guest.Listener {
         from.setMaxLines(2);
         from.setEllipsize(android.text.TextUtils.TruncateAt.END);
         under.addView(from, new LinearLayout.LayoutParams(0, Look.WRAP, 1));
-        button(under, w.isPlace() ? Signs.PIN : w.search != null ? Signs.SEARCH : Signs.PLAY, w.isPlace() ? "Drive there" : w.search != null ? "Search in SmartTube" : "Play", w.state == Guest.WAITS ? look.accent : 0x24FFFFFF, w.state == Guest.WAITS ? Look.ON_ACCENT : Look.TEXT, new View.OnClickListener() {
+        button(under, w.isPlace() ? Signs.PIN : w.search != null ? Signs.SEARCH : Signs.PLAY, w.isPlace() ? "Drive there" : w.search != null ? "Show the results" : "Play", w.state == Guest.WAITS ? look.accent : 0x24FFFFFF, w.state == Guest.WAITS ? Look.ON_ACCENT : Look.TEXT, new View.OnClickListener() {
             @Override
-            public void onClick(View v) { say(Guest.play(look.context, w)); }
+            public void onClick(View v) {
+                Runnable go = new Runnable() {
+                    @Override
+                    public void run() { say(Guest.play(look.context, w)); }
+                };
+                if (w.isPlace()) go.run();
+                else first(go);
+            }
         });
         if (!w.video.isEmpty()) keeps(under, w);
         if (!favorites) {
@@ -276,7 +305,12 @@ final class GuestPage implements Guest.Listener {
     private void keeps(LinearLayout under, final Guest.Wish w) {
         button(under, Signs.SONGS, "Add to playlist", 0x24FFFFFF, Look.TEXT, new View.OnClickListener() {
             @Override
-            public void onClick(View v) { say(Guest.lineUp(look.context, Collections.singletonList(w))); }
+            public void onClick(View v) {
+                first(new Runnable() {
+                    @Override
+                    public void run() { say(Guest.lineUp(look.context, Collections.singletonList(w))); }
+                });
+            }
         });
         final boolean kept = Guest.favorite(look.context, w);
         button(under, kept ? Signs.STAR : Signs.STAR_EMPTY, kept ? "Remove from favorites" : "Add to favorites", 0x24FFFFFF, kept ? look.accent : Look.TEXT, new View.OnClickListener() {

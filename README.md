@@ -7,12 +7,12 @@ unit's Bluetooth name and PIN. In English, or in Arabic if chosen in Setup.
 ![Home page](screenshots/home.png)
 ![Driving screen](screenshots/drive.png)
 
-**Status: 0.50, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
+**Status: 0.51, early.** Bluetooth music, calls and contacts work on a real unit (Android 8.1, TW2-X).
 Everything newer than 0.5 has only been tested on a simulated unit so far.
 
 ## Install
 
-1. Copy [bluetooth-plus-0.50.apk](releases/bluetooth-plus-0.50.apk) to a FAT32 USB stick.
+1. Copy [bluetooth-plus-0.51.apk](releases/bluetooth-plus-0.51.apk) to a FAT32 USB stick.
 2. Install it on the unit. Keep the original Bluetooth app.
 3. On a phone or simulator, use **Start demo**: real Bluetooth needs a Topway or NWD unit.
    On another unit, **Setup > Bluetooth > Unit report** copies its Bluetooth apps and a list of its parts to a USB stick.
@@ -71,6 +71,8 @@ A guest can choose a video for the car from their own phone, with no app and wit
 The code is new each time and stops working when guest mode ends, by hand or after 30 minutes without use. The link travels through two public message brokers at once, [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) and [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/), locked with a key that is only in the code, so they can't read it. These brokers are meant for trying things out and promise nothing, so guest mode is experimental. A guest can only name a YouTube video. They can't see or change anything in the car.
 
 **Play all** puts the videos in SmartTube's own queue, in the order they came, and **Add to playlist** does it with one. The first starts at once and the others follow about 15 seconds later, when its player is open. Opening Bluetooth+ before that leaves the rest for later. This needs a SmartTube that can be told to add to its queue, such as 33.05.
+
+**Where videos open** is up to you: **Setup > Phone link > Play videos in**, or the button on the guest mode page. The Bluetooth+ player is `docs/w/index.html` with YouTube's own embedded player, in Android's web view, so it needs no account. It plays playlists, shows search results and stops while the car drives. SmartTube, NewPipe and other apps that open YouTube links are offered when they are installed; playlists also work in SmartTube. `test/video-page.js` tests the page.
 
 **Favorites** are kept twice: up to 50 on the unit, which also go into the backup, and a guest's own on their phone.
 

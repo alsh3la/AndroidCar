@@ -186,11 +186,20 @@ final class Guest implements GuestLine.Ear {
         }
     };
 
-    /** One after another in SmartTube, after what already plays there. */
+    /** One after another, after what already plays there. */
     static String lineUp(Context c, List<Wish> all) {
         if (all.isEmpty()) return null;
         MAIN.removeCallbacks(NEXT);
         coming.clear();
+        if (Players.chosen(c).equals(Players.OWN)) {
+            String wrong = notNow(c);
+            if (wrong != null) return wrong;
+            List<String> videos = new ArrayList<String>();
+            for (Wish w : all) videos.add(w.video);
+            VideoActivity.add(c, videos);
+            for (Wish w : new ArrayList<Wish>(all)) opened(w, LINED_UP, "queued");
+            return null;
+        }
         List<Wish> rest = new ArrayList<Wish>(all);
         String wrong = open(c, rest.remove(0), true);
         if (wrong != null || rest.isEmpty()) return wrong;
@@ -200,27 +209,49 @@ final class Guest implements GuestLine.Ear {
         return null;
     }
 
+    private static String notNow(Context c) {
+        if (BtLink.get().inCall()) return "Not during a call.";
+        return Speed.now(c) > 5 ? "Videos are for when you're parked." : null;
+    }
+
     private static String open(Context c, Wish w, boolean line) {
         if (w.isPlace()) return drive(c, w);
-        if (BtLink.get().inCall()) return "Not during a call.";
-        if (Speed.now(c) > 5) return "Videos are for when you're parked.";
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(w.search != null ? "https://www.youtube.com/results?search_query=" + Uri.encode(w.search) : "https://www.youtube.com/watch?v=" + w.video + (w.from > 0 ? "&t=" + w.from + "s" : "")))
-                .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        String app = player(c, i);
-        if (app == null) return NO_PLAYER;
-        if (line && !smart(app)) return NO_LIST;
-        if (line) i.putExtra("add_to_queue", true);
+        String wrong = notNow(c), app = Players.chosen(c);
+        if (wrong != null) return wrong;
+        if (line && !Players.smart(app)) return NO_LIST;
         try {
-            c.startActivity(i.setPackage(app));
+            if (app.equals(Players.OWN)) own(c, w);
+            else if (w.search != null && Players.newPipe(app)) {
+                // NewPipe takes no links to searches, only this.
+                c.startActivity(c.getPackageManager().getLaunchIntentForPackage(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        .putExtra("key_open_search", true).putExtra("key_service_id", 0).putExtra("key_search_string", w.search));
+            } else {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(w.search != null ? "https://www.youtube.com/results?search_query=" + Uri.encode(w.search) : "https://www.youtube.com/watch?v=" + w.video + (w.from > 0 ? "&t=" + w.from + "s" : "")))
+                        .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (line) i.putExtra("add_to_queue", true);
+                i.setPackage(app);
+                // Not every app takes a search.
+                if (w.search != null && c.getPackageManager().queryIntentActivities(i, 0).isEmpty()) own(c, w);
+                else c.startActivity(i);
+            }
         } catch (RuntimeException refused) {
             return NO_PLAYER;
         }
-        w.state = line ? LINED_UP : PLAYED;
-        if (now != null && wishes.contains(w)) now.answer(w.id, line ? "queued" : w.search != null ? "search" : "playing");
+        opened(w, line ? LINED_UP : PLAYED, line ? "queued" : w.search != null ? "search" : "playing");
+        return null;
+    }
+
+    private static void own(Context c, Wish w) {
+        if (w.search != null) VideoActivity.search(c, w.search);
+        else VideoActivity.play(c, java.util.Collections.singletonList(w.video), w.from);
+    }
+
+    private static void opened(Wish w, int state, String answer) {
+        w.state = state;
+        if (now != null && wishes.contains(w)) now.answer(w.id, answer);
         awake();
         UsbLog.add(w.search != null ? "guest mode: a search was opened" : "guest mode: a video was opened");
         tell();
-        return null;
     }
 
     /** Unlike a video, the way to a place is also for the road. */
@@ -257,9 +288,7 @@ final class Guest implements GuestLine.Ear {
         }.start();
     }
 
-    static final String NO_PLAYER = "No app here can play YouTube. SmartTube is in Grim-Store.", NO_LIST = "Playlists need SmartTube. It's in Grim-Store.";
-
-    private static boolean smart(String app) { return app.contains("smarttube") || app.startsWith("com.teamsmart."); }
+    static final String NO_PLAYER = "This app didn't open. Choose another one.", NO_LIST = "Playlists work in the Bluetooth+ player and in SmartTube.";
 
     // ---- Favorites -----------------------------------------------------------------------------------
 
@@ -344,20 +373,6 @@ final class Guest implements GuestLine.Ear {
     }
 
     private static final ExecutorService PICTURES = Executors.newSingleThreadExecutor();
-
-    /** SmartTube is light and made for large screens. Then YouTube itself, then a browser. */
-    private static String player(Context c, Intent i) {
-        String best = null;
-        int rank = 9;
-        for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) {
-            String id = r.activityInfo.packageName;
-            int is = smart(id) ? 0 : id.contains("youtube") ? 1 : 2;
-            if (is >= rank) continue;
-            rank = is;
-            best = id;
-        }
-        return best;
-    }
 
     private void wish(final Wish w) {
         MAIN.post(new Runnable() {
