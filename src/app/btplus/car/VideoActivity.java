@@ -189,6 +189,14 @@ public final class VideoActivity extends Activity {
         web.loadUrl(to);
     }
 
+    /** Asking about every app takes a moment, so only once. */
+    private boolean others() {
+        if (others == null) others = Players.all(this).size() > 1;
+        return others;
+    }
+
+    private Boolean others;
+
     private void steps(int at, int count) {
         before.setVisibility(count > 1 ? View.VISIBLE : View.GONE);
         after.setVisibility(count > 1 ? View.VISIBLE : View.GONE);
@@ -196,7 +204,7 @@ public final class VideoActivity extends Activity {
         after.setEnabled(at < count);
         before.setAlpha(at > 1 ? 1 : 0.4f);
         after.setAlpha(at < count ? 1 : 0.4f);
-        other.setVisibility(video != null && Players.all(this).size() > 1 ? View.VISIBLE : View.GONE);
+        other.setVisibility(video != null && others() ? View.VISIBLE : View.GONE);
     }
 
     /** The page's title: what plays, or what went wrong. */

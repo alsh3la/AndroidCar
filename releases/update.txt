@@ -1,4 +1,4 @@
-510
-0.51
-https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.51.apk
-Experimental: choose the app for guests' videos, with a new player inside Bluetooth+
+520
+0.52
+https://raw.githubusercontent.com/alsh3la/AndroidCar/main/releases/bluetooth-plus-0.52.apk
+Fixed: the list of apps for guests' videos now shows NewPipe and others, not only SmartTube

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 
@@ -26,16 +27,32 @@ final class Players {
     /** Only NewPipe itself is known to take words to search for this way. */
     static boolean newPipe(String app) { return app.contains(NEWPIPE); }
 
-    /** The own player first, then each app that opens YouTube links. */
+    private static Intent link() {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=AAAAAAAAAA1")).addCategory(Intent.CATEGORY_BROWSABLE);
+    }
+
+    private static boolean opens(Context c, String id) {
+        return !c.getPackageManager().queryIntentActivities(link().setPackage(id), 0).isEmpty();
+    }
+
+    /**
+     * The own player first, then each app that opens YouTube links. Once one app is set to always open them, Android
+     * names only that one, so every app on the unit is also asked by its name.
+     */
     static List<String> all(Context c) {
+        PackageManager m = c.getPackageManager();
         List<String> l = new ArrayList<String>();
         l.add(OWN);
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=AAAAAAAAAA1")).addCategory(Intent.CATEGORY_BROWSABLE);
-        for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) {
+        for (ResolveInfo r : m.queryIntentActivities(link(), 0)) add(c, l, r.activityInfo.packageName);
+        for (ResolveInfo r : m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
             String id = r.activityInfo.packageName;
-            if (!l.contains(id) && !id.equals(c.getPackageName())) l.add(id);
+            if (!l.contains(id) && opens(c, id)) add(c, l, id);
         }
         return l;
+    }
+
+    private static void add(Context c, List<String> l, String id) {
+        if (!l.contains(id) && !id.equals(c.getPackageName())) l.add(id);
     }
 
     static boolean asked(Context c) { return prefs(c).contains(CHOSEN); }
@@ -43,14 +60,14 @@ final class Players {
     /** The chosen one. The own player steps in for an app that is gone. */
     static String chosen(Context c) {
         String id = prefs(c).getString(CHOSEN, OWN);
-        return all(c).contains(id) ? id : OWN;
+        return id.equals(OWN) || opens(c, id) ? id : OWN;
     }
 
     static String name(Context c, String id) {
         if (id.equals(OWN)) return Words.of("Bluetooth+ player");
         try {
             return c.getPackageManager().getApplicationInfo(id, 0).loadLabel(c.getPackageManager()).toString();
-        } catch (android.content.pm.PackageManager.NameNotFoundException gone) {
+        } catch (PackageManager.NameNotFoundException gone) {
             return id;
         }
     }
@@ -63,6 +80,7 @@ final class Players {
     /** Asks which app to use from now on, and then goes on. */
     static void ask(final Context c, final Runnable then) {
         final List<String> all = all(c);
+        UsbLog.add("guest mode: apps for videos: " + all);
         String[] names = new String[all.size()];
         for (int i = 0; i < names.length; i++) {
             String id = all.get(i);
