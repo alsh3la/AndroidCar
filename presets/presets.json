@@ -49,6 +49,14 @@
       "url": "https://github.com/yuliskov/SmartTube/releases/download/33.05/SmartTube_beta_33.05_universal.apk"
     },
     {
+      "id": "new-item",
+      "type": "app",
+      "name": "Headunit App",
+      "about": "Open Headunit is an open-source Android Auto and Apple CarPlay (experimental) head unit receiver for Android.",
+      "preview": "https://github.com/andreknieriem/open-headunit/blob/main/app/src/main/ic_launcher-playstore.png?raw=true",
+      "url": "https://github.com/andreknieriem/open-headunit/releases/download/v.4.2.3/com.andrerinas.headunitrevived_4.2.3.apk"
+    },
+    {
       "id": "organicmaps",
       "type": "app",
       "name": "organicmaps",
